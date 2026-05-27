@@ -1,0 +1,193 @@
+import { Router } from 'express';
+import multer from 'multer';
+import path from 'path';
+import { query } from '../utils/db';
+import { authenticateToken, requireRole } from '../middleware/auth';
+import { v4 as uuidv4 } from 'uuid';
+
+const router = Router();
+router.use(authenticateToken);
+
+// Multer 配置：上传资产文件
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, path.resolve(__dirname, '../../uploads')),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, `asset-${uuidv4()}${ext}`);
+  },
+});
+const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+
+// 列表 + 搜索
+router.get('/', async (req, res) => {
+  try {
+    const { q, type, tag, page = '1', limit = '20' } = req.query;
+    let sql = `
+      SELECT a.*, u.display_name as created_by_name
+      FROM design_assets a
+      LEFT JOIN users u ON a.created_by = u.id
+      WHERE a.status = 'active'
+    `;
+    const params: any[] = [];
+    let idx = 1;
+
+    if (q) {
+      sql += ` AND (a.name ILIKE $${idx} OR a.metadata->>'description' ILIKE $${idx})`;
+      params.push(`%${q}%`);
+      idx++;
+    }
+    if (type) {
+      sql += ` AND a.type = $${idx}`;
+      params.push(type);
+      idx++;
+    }
+    if (tag) {
+      sql += ` AND $${idx} = ANY(a.tags)`;
+      params.push(tag);
+      idx++;
+    }
+
+    const countResult = await query(sql.replace('SELECT a.*, u.display_name as created_by_name', 'SELECT COUNT(*)'), params);
+    const total = parseInt(countResult.rows[0].count, 10);
+
+    sql += ` ORDER BY a.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`;
+    params.push(parseInt(limit as string), (parseInt(page as string) - 1) * parseInt(limit as string));
+
+    const result = await query(sql, params);
+
+    const types = await query(`SELECT DISTINCT type FROM design_assets WHERE status = 'active' ORDER BY type`);
+    const allTags = await query(`SELECT DISTINCT UNNEST(tags) as tag FROM design_assets WHERE status = 'active' ORDER BY tag`);
+
+    res.json({
+      success: true,
+      data: result.rows,
+      meta: {
+        total,
+        page: parseInt(page as string),
+        limit: parseInt(limit as string),
+        totalPages: Math.ceil(total / parseInt(limit as string)),
+      },
+      filters: {
+        types: types.rows.map((r: any) => r.type),
+        tags: allTags.rows.map((r: any) => r.tag),
+      },
+    });
+  } catch (err) {
+    console.error('List assets error:', err);
+    res.status(500).json({ success: false, error: 'Failed to list assets' });
+  }
+});
+
+// 详情
+router.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await query(`
+      SELECT a.*, u.display_name as created_by_name
+      FROM design_assets a
+      LEFT JOIN users u ON a.created_by = u.id
+      WHERE a.id = $1
+    `, [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Not found' });
+    }
+    res.json({ success: true, data: result.rows[0] });
+  } catch (err) {
+    console.error('Get asset error:', err);
+    res.status(500).json({ success: false, error: 'Failed to get asset' });
+  }
+});
+
+// 创建
+router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.single('thumbnail'), async (req, res) => {
+  try {
+    const { name, type, tags, fileUrl, description, author, version } = req.body;
+    const user = req.user!;
+
+    if (!name || !type) {
+      return res.status(400).json({ success: false, error: 'Name and type are required' });
+    }
+
+    const thumbnail_url = req.file ? `/uploads/${req.file.filename}` : (fileUrl || null);
+    const tagArray = tags ? (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()) : tags) : [];
+    const metadata: any = {};
+    if (description) metadata.description = description;
+    if (author) metadata.author = author;
+    if (version) metadata.version = version;
+
+    const result = await query(
+      `INSERT INTO design_assets (name, type, file_url, thumbnail_url, tags, metadata, created_by, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active') RETURNING *`,
+      [name, type, fileUrl || thumbnail_url, thumbnail_url, tagArray, metadata, user.userId]
+    );
+
+    res.status(201).json({ success: true, data: result.rows[0] });
+  } catch (err) {
+    console.error('Create asset error:', err);
+    res.status(500).json({ success: false, error: 'Failed to create asset' });
+  }
+});
+
+// 更新
+router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), upload.single('thumbnail'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, type, tags, fileUrl, imageUrl, description, author, version } = req.body;
+
+    const thumbnail_url = req.file ? `/uploads/${req.file.filename}` : (imageUrl !== undefined ? imageUrl : undefined);
+    const tagArray = tags ? (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()) : tags) : undefined;
+
+    const sets: string[] = [];
+    const params: any[] = [];
+    let idx = 1;
+
+    if (name !== undefined) { sets.push(`name = $${idx++}`); params.push(name); }
+    if (type !== undefined) { sets.push(`type = $${idx++}`); params.push(type); }
+    if (fileUrl !== undefined) { sets.push(`file_url = $${idx++}`); params.push(fileUrl); }
+    if (thumbnail_url !== undefined) { sets.push(`thumbnail_url = $${idx++}`); params.push(thumbnail_url); }
+    if (tagArray !== undefined) { sets.push(`tags = $${idx++}`); params.push(tagArray); }
+
+    // metadata 字段更新
+    if (description !== undefined || author !== undefined || version !== undefined) {
+      sets.push(`metadata = COALESCE(metadata, '{}') || $${idx++}`);
+      const metaPatch: any = {};
+      if (description !== undefined) metaPatch.description = description;
+      if (author !== undefined) metaPatch.author = author;
+      if (version !== undefined) metaPatch.version = version;
+      params.push(JSON.stringify(metaPatch));
+    }
+
+    if (sets.length === 0) {
+      return res.status(400).json({ success: false, error: 'No fields to update' });
+    }
+
+    params.push(id);
+    const result = await query(
+      `UPDATE design_assets SET ${sets.join(', ')} WHERE id = $${idx} RETURNING *`,
+      params
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Not found' });
+    }
+
+    res.json({ success: true, data: result.rows[0] });
+  } catch (err) {
+    console.error('Update asset error:', err);
+    res.status(500).json({ success: false, error: 'Failed to update asset' });
+  }
+});
+
+// 删除（软删除）
+router.delete('/:id', requireRole('admin', 'design_leader'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    await query(`UPDATE design_assets SET status = 'archived' WHERE id = $1`, [id]);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Delete asset error:', err);
+    res.status(500).json({ success: false, error: 'Failed to delete asset' });
+  }
+});
+
+export { router as assetRouter };

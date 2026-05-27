@@ -1,0 +1,42 @@
+<h2>数据库模型与页面结构</h2>
+<p class="subtitle">数据模型服务于主流程：任务、角色、状态、文档版本、变更、AI 生成和资料引用。页面用统一任务看板 + 详情页承载四类角色。</p>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">核心数据表</div>
+    <div class="mockup-body">
+      <div class="placeholder">users / roles / memberships</div>
+      <div class="placeholder">design_requests：主任务、状态、ERP、负责人</div>
+      <div class="placeholder">question_templates / question_answers</div>
+      <div class="placeholder">documents / document_versions</div>
+      <div class="placeholder">change_requests / workflow_events / audit_logs</div>
+      <div class="placeholder">knowledge_items / citations / ai_generations</div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">统一页面</div>
+    <div class="mockup-body">
+      <div class="placeholder">任务看板：状态列、筛选、进度图表</div>
+      <div class="placeholder">任务详情：概览、问答、文档、设计稿、变更、事件</div>
+      <div class="placeholder">AI Chat 面板：围绕当前任务上下文</div>
+      <div class="placeholder">资料库管理：管理员维护 mock/真实资料</div>
+      <div class="placeholder">用户管理：角色、ERP、演示切换</div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">任务详情页布局</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:1.2fr 2fr 1fr;gap:10px">
+      <div class="placeholder"><strong>左侧</strong><br>状态、负责人、ERP、时间线</div>
+      <div class="placeholder"><strong>中间</strong><br>需求分析文档 / 全周期文档 / 设计稿预览</div>
+      <div class="placeholder"><strong>右侧</strong><br>当前可执行动作、AI Chat、引用来源</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>图表范围</h3>
+  <p>第一版做状态分布、任务周期、各角色待办、退回次数、变更次数。数据直接来自 workflow_events 和 design_requests，避免手工维护统计表。</p>
+</div>

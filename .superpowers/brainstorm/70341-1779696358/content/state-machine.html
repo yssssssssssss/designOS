@@ -1,0 +1,42 @@
+<h2>业务流程与主状态机</h2>
+<p class="subtitle">第一版采用严格主线状态。每个需求同一时间只有一个权威状态；退回、审核、变更都进入日志和版本记录。</p>
+
+<div class="mockup">
+  <div class="mockup-header">主流程</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:stretch">
+      <div class="placeholder"><strong>1. 智能问答中</strong><br>需求方补齐模板字段</div>
+      <div class="placeholder"><strong>2. 待设计师确认</strong><br>生成需求分析文档</div>
+      <div class="placeholder"><strong>3. 待生成全周期文档</strong><br>设计师确认需求无误</div>
+      <div class="placeholder"><strong>4. 设计进行中</strong><br>RAG 生成全周期文档</div>
+      <div class="placeholder"><strong>5. 待 Leader 审核</strong><br>设计师提交预览和链接</div>
+      <div class="placeholder"><strong>6. 待需求方验收</strong><br>Leader 审核通过</div>
+      <div class="placeholder"><strong>7. 已完结</strong><br>需求方验收通过</div>
+      <div class="placeholder"><strong>特殊：已取消</strong><br>管理员或需求方取消</div>
+    </div>
+  </div>
+</div>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">退回路径</div>
+    <div class="mockup-body">
+      <div class="placeholder">设计师发现需求问题 -> 退回需求方编辑</div>
+      <div class="placeholder">Leader 发现设计问题 -> 退回设计师修改</div>
+      <div class="placeholder">需求方验收不通过 -> 退回设计师修改</div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">变更路径</div>
+    <div class="mockup-body">
+      <div class="placeholder">设计进行中后发起变更</div>
+      <div class="placeholder">记录变更时间、发起人、原因、影响字段</div>
+      <div class="placeholder">LLM 合并到结构化需求和文档新版本</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>设计原则</h3>
+  <p>状态机只管主线，不做万能流程配置。所有动作都写入事件日志；所有文档变化都生成版本。这样图表、追责、回滚和 AI 合并都有可靠数据源。</p>
+</div>

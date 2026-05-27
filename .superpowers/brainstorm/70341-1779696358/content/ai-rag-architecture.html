@@ -1,0 +1,40 @@
+<h2>AI 问答、RAG 与文档生成</h2>
+<p class="subtitle">LLM 负责生成候选内容，不直接决定业务状态。所有状态流转和数据库写入都由显式用户动作触发。</p>
+
+<div class="mockup">
+  <div class="mockup-header">生成链路</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px">
+      <div class="placeholder"><strong>问题模板</strong><br>字段、追问规则、版本</div>
+      <div class="placeholder"><strong>AI Chat</strong><br>补齐缺失字段</div>
+      <div class="placeholder"><strong>需求分析文档</strong><br>结构化字段 + Markdown</div>
+      <div class="placeholder"><strong>RAG 检索</strong><br>内部案例/资产/组件</div>
+      <div class="placeholder"><strong>全周期文档</strong><br>引用来源 + demo 建议</div>
+    </div>
+  </div>
+</div>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">RAG 资料库</div>
+    <div class="mockup-body">
+      <div class="placeholder">knowledge_items：竞品、内部案例、设计资产、组件 Token</div>
+      <div class="placeholder">embeddings：向量字段或可替换检索接口</div>
+      <div class="placeholder">citations：每次生成时记录命中的资料来源</div>
+      <div class="placeholder">mock seed：第一版用假数据跑通</div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">AI 操作边界</div>
+    <div class="mockup-body">
+      <div class="placeholder">可以：提问、摘要、生成 Markdown、合并变更草案</div>
+      <div class="placeholder">不可以：自动改状态、自动验收、自动覆盖用户输入</div>
+      <div class="placeholder">必须：保存 prompt/input/output、模型、引用和生成版本</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>文档策略</h3>
+  <p>需求分析文档来自问答模板的结构化字段；全周期文档在设计师确认后生成，合并内部资料库检索结果、组件建议、风险和 demo 方向。变更发生时生成新文档版本，不覆盖旧版本。</p>
+</div>

@@ -1,0 +1,59 @@
+<h2>角色权限与动作矩阵</h2>
+<p class="subtitle">第一版用真实 RBAC + 状态动作校验。前端隐藏无权按钮，后端仍必须校验角色、任务归属和当前状态。</p>
+
+<div class="mockup">
+  <div class="mockup-header">核心动作</div>
+  <div class="mockup-body">
+    <div style="display:grid;grid-template-columns:1.1fr repeat(4,1fr);gap:8px;font-size:13px">
+      <div class="label">动作</div>
+      <div class="label">管理员</div>
+      <div class="label">需求方</div>
+      <div class="label">设计师</div>
+      <div class="label">设计 Leader</div>
+
+      <div class="placeholder">创建/编辑需求草稿</div>
+      <div class="placeholder">可</div><div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">不可</div>
+
+      <div class="placeholder">提交需求分析文档</div>
+      <div class="placeholder">可</div><div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">不可</div>
+
+      <div class="placeholder">确认/退回需求</div>
+      <div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">可</div><div class="placeholder">不可</div>
+
+      <div class="placeholder">生成全周期文档</div>
+      <div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">可</div><div class="placeholder">不可</div>
+
+      <div class="placeholder">提交设计预览和链接</div>
+      <div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">可</div><div class="placeholder">不可</div>
+
+      <div class="placeholder">审核/打回设计</div>
+      <div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">不可</div><div class="placeholder">可</div>
+
+      <div class="placeholder">验收/退回设计</div>
+      <div class="placeholder">可</div><div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">不可</div>
+
+      <div class="placeholder">管理用户/资料库</div>
+      <div class="placeholder">可</div><div class="placeholder">不可</div><div class="placeholder">不可</div><div class="placeholder">不可</div>
+    </div>
+  </div>
+</div>
+
+<div class="split">
+  <div class="mockup">
+    <div class="mockup-header">ERP 字段</div>
+    <div class="mockup-body">
+      <div class="placeholder">requesterErp：需求方</div>
+      <div class="placeholder">designerErp：承接设计师</div>
+      <div class="placeholder">leaderErp：审核 Leader</div>
+      <div class="placeholder">externalUserId：未来 SSO/ERP 映射</div>
+    </div>
+  </div>
+  <div class="mockup">
+    <div class="mockup-header">演示模式</div>
+    <div class="mockup-body">
+      <div class="placeholder">顶部角色切换器仅开发/演示环境启用</div>
+      <div class="placeholder">切换后仍走同一套后端权限判断</div>
+      <div class="placeholder">管理员可覆盖所有动作，但必须留审计日志</div>
+    </div>
+  </div>
+</div>

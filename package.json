@@ -1,0 +1,11 @@
+{
+  "name": "designos",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "sh -c 'rm -rf .ports .port && (cd backend && nohup npm run dev > /tmp/dos-backend.log 2>&1 &) && echo \"等待后端启动...\" && for i in 1 2 3 4 5 6 7 8 9 10; do if [ -f .ports/backend ]; then break; fi; sleep 1; done && (cd frontend && nohup npm run dev > /tmp/dos-frontend.log 2>&1 &) && echo \"DesignOS 已启动\" && sleep 3 && npm run status'",
+    "stop": "pkill -f 'designOS.*ts-node-dev|designOS.*vite' 2>/dev/null && rm -rf .ports .port && echo 'DesignOS 已停止' || echo 'DesignOS 未运行'",
+    "restart": "npm run stop && sleep 1 && npm start",
+    "status": "sh -c 'BACKEND_PORT=$(cat .ports/backend 2>/dev/null || echo 8080); FRONTEND_PORT=$(cat .ports/frontend 2>/dev/null || echo 3000); curl -s http://localhost:${BACKEND_PORT}/health > /dev/null 2>&1 && echo \"后端: 运行中 (端口 ${BACKEND_PORT})\" || echo \"后端: 未运行\"; curl -s -o /dev/null -w \"%{http_code}\" http://localhost:${FRONTEND_PORT} 2>/dev/null | grep -q 200 && echo \"前端: 运行中 (端口 ${FRONTEND_PORT})\" || echo \"前端: 未运行\"'"
+  }
+}

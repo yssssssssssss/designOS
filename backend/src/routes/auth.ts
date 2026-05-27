@@ -1,0 +1,94 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt, { Secret } from 'jsonwebtoken';
+import { query } from '../utils/db';
+import { config } from '../config';
+import { User } from '../types';
+
+const router = Router();
+
+// Register
+router.post('/register', async (req, res) => {
+  try {
+    const { username, email, password, displayName, role } = req.body;
+
+    if (!username || !email || !password || !displayName || !role) {
+      return res.status(400).json({ success: false, error: 'All fields are required' });
+    }
+
+    const existing = await query('SELECT id FROM users WHERE username = $1 OR email = $2', [username, email]);
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ success: false, error: 'Username or email already exists' });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const result = await query(
+      `INSERT INTO users (username, email, password_hash, display_name, role)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [username, email, hashedPassword, displayName, role]
+    );
+
+    const user = result.rows[0];
+    const token = jwt.sign(
+      { userId: user.id, username: user.username, role: user.role },
+      config.jwt.secret as Secret,
+      { expiresIn: config.jwt.expiresIn } as any
+    );
+
+    res.status(201).json({
+      success: true,
+      data: { token, user: { id: user.id, username, email, displayName, role: user.role } }
+    });
+  } catch (err) {
+    console.error('Register error:', err);
+    res.status(500).json({ success: false, error: 'Registration failed' });
+  }
+});
+
+// Login
+router.post('/login', async (req, res) => {
+  try {
+    const { username, password } = req.body;
+
+    if (!username || !password) {
+      return res.status(400).json({ success: false, error: 'Username and password required' });
+    }
+
+    const result = await query('SELECT * FROM users WHERE username = $1 AND is_active = true', [username]);
+    if (result.rows.length === 0) {
+      return res.status(401).json({ success: false, error: 'Invalid credentials' });
+    }
+
+    const user = result.rows[0];
+    const valid = await bcrypt.compare(password, user.password_hash);
+    if (!valid) {
+      return res.status(401).json({ success: false, error: 'Invalid credentials' });
+    }
+
+    const token = jwt.sign(
+      { userId: user.id, username: user.username, role: user.role },
+      config.jwt.secret as Secret,
+      { expiresIn: config.jwt.expiresIn } as any
+    );
+
+    res.json({
+      success: true,
+      data: {
+        token,
+        user: {
+          id: user.id,
+          username: user.username,
+          email: user.email,
+          displayName: user.display_name,
+          role: user.role,
+          avatarUrl: user.avatar_url,
+        }
+      }
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ success: false, error: 'Login failed' });
+  }
+});
+
+export { router as authRouter };

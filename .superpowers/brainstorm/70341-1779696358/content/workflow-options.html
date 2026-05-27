@@ -1,0 +1,71 @@
+<h2>第一版工作流要多严格？</h2>
+<p class="subtitle">你选择了全流程 MVP。现在要决定流程引擎的骨架：线性闭环最稳，灵活协作更像真实团队，但状态会更复杂。</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">A. 严格主线流程</div>
+        <div class="mockup-body">
+          <div class="placeholder">需求方提交</div>
+          <div class="placeholder">设计师确认</div>
+          <div class="placeholder">生成全周期文档</div>
+          <div class="placeholder">设计师提交</div>
+          <div class="placeholder">Leader 审核</div>
+          <div class="placeholder">需求方验收</div>
+          <div class="placeholder">完结</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>严格主线流程</h3>
+      <p>每个需求只能在一个主状态里。退回、变更、审核都作为状态迁移和日志记录。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">B. 主线 + 并行子任务</div>
+        <div class="mockup-body">
+          <div class="placeholder">主需求状态</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div class="placeholder">文档确认</div>
+            <div class="placeholder">竞品/资产准备</div>
+            <div class="placeholder">设计执行</div>
+            <div class="placeholder">评审意见</div>
+          </div>
+          <div class="placeholder">汇总验收</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>主线 + 并行子任务</h3>
+      <p>主流程仍清晰，但允许为资料准备、设计执行、评审整改建子任务。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">C. 可配置流程引擎</div>
+        <div class="mockup-body">
+          <div class="placeholder">流程模板</div>
+          <div class="placeholder">节点配置</div>
+          <div class="placeholder">条件流转</div>
+          <div class="placeholder">自定义审批</div>
+          <div class="placeholder">插件动作</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>可配置流程引擎</h3>
+      <p>管理员能配置节点、动作、条件和审批人。灵活，但第一版复杂度最高。</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>我的建议</h3>
+  <p>选 A。第一版要的是闭环跑通和可追责。并行子任务、可配置流程都容易提前把系统做胖；先把主状态、退回、变更、审核日志做硬。</p>
+</div>
