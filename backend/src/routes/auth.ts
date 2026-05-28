@@ -1,20 +1,33 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt, { Secret } from 'jsonwebtoken';
+import { z } from 'zod';
 import { query } from '../utils/db';
 import { config } from '../config';
-import { User } from '../types';
+import { userRoleSchema, validateInput } from '../utils/validation';
 
 const router = Router();
+
+const registerSchema = z.object({
+  username: z.string().trim().min(3).max(50).regex(/^[a-zA-Z0-9_-]+$/),
+  email: z.string().trim().email().max(100),
+  password: z.string().min(6).max(128),
+  displayName: z.string().trim().min(1).max(100),
+  role: userRoleSchema,
+});
+
+const loginSchema = z.object({
+  username: z.string().trim().min(1).max(50),
+  password: z.string().min(1).max(128),
+});
 
 // Register
 router.post('/register', async (req, res) => {
   try {
-    const { username, email, password, displayName, role } = req.body;
+    const parsed = validateInput(registerSchema.safeParse(req.body), res);
+    if (!parsed) return;
 
-    if (!username || !email || !password || !displayName || !role) {
-      return res.status(400).json({ success: false, error: 'All fields are required' });
-    }
+    const { username, email, password, displayName, role } = parsed;
 
     const existing = await query('SELECT id FROM users WHERE username = $1 OR email = $2', [username, email]);
     if (existing.rows.length > 0) {
@@ -48,11 +61,10 @@ router.post('/register', async (req, res) => {
 // Login
 router.post('/login', async (req, res) => {
   try {
-    const { username, password } = req.body;
+    const parsed = validateInput(loginSchema.safeParse(req.body), res);
+    if (!parsed) return;
 
-    if (!username || !password) {
-      return res.status(400).json({ success: false, error: 'Username and password required' });
-    }
+    const { username, password } = parsed;
 
     const result = await query('SELECT * FROM users WHERE username = $1 AND is_active = true', [username]);
     if (result.rows.length === 0) {

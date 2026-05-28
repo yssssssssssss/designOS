@@ -1,12 +1,30 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
+import { z } from 'zod';
 import { query } from '../utils/db';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import { v4 as uuidv4 } from 'uuid';
+import { normalizeOptionalText, normalizeTags } from '../services/requirementWorkflow';
+import { optionalTextSchema, tagsInputSchema, validateInput } from '../utils/validation';
 
 const router = Router();
 router.use(authenticateToken);
+
+const assetCreateSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  type: z.string().trim().min(1).max(80),
+  tags: tagsInputSchema,
+  fileUrl: optionalTextSchema(2000),
+  url: optionalTextSchema(2000),
+  description: optionalTextSchema(5000),
+  author: optionalTextSchema(200),
+  version: optionalTextSchema(80),
+});
+
+const assetUpdateSchema = assetCreateSchema.partial().extend({
+  imageUrl: optionalTextSchema(2000),
+});
 
 // Multer 配置：上传资产文件
 const storage = multer.diskStorage({
@@ -101,15 +119,15 @@ router.get('/:id', async (req, res) => {
 // 创建
 router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.single('thumbnail'), async (req, res) => {
   try {
-    const { name, type, tags, fileUrl, description, author, version } = req.body;
+    const parsed = validateInput(assetCreateSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
+    const { name, type, tags, fileUrl, url, description, author, version } = parsed;
     const user = req.user!;
 
-    if (!name || !type) {
-      return res.status(400).json({ success: false, error: 'Name and type are required' });
-    }
-
-    const thumbnail_url = req.file ? `/uploads/${req.file.filename}` : (fileUrl || null);
-    const tagArray = tags ? (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()) : tags) : [];
+    const finalFileUrl = normalizeOptionalText(fileUrl || url);
+    const thumbnail_url = req.file ? `/uploads/${req.file.filename}` : finalFileUrl;
+    const tagArray = normalizeTags(tags);
     const metadata: any = {};
     if (description) metadata.description = description;
     if (author) metadata.author = author;
@@ -118,7 +136,7 @@ router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.singl
     const result = await query(
       `INSERT INTO design_assets (name, type, file_url, thumbnail_url, tags, metadata, created_by, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'active') RETURNING *`,
-      [name, type, fileUrl || thumbnail_url, thumbnail_url, tagArray, metadata, user.userId]
+      [name, type, finalFileUrl || thumbnail_url, thumbnail_url, tagArray, metadata, user.userId]
     );
 
     res.status(201).json({ success: true, data: result.rows[0] });
@@ -132,10 +150,13 @@ router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.singl
 router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), upload.single('thumbnail'), async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, type, tags, fileUrl, imageUrl, description, author, version } = req.body;
+    const parsed = validateInput(assetUpdateSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
+    const { name, type, tags, fileUrl, imageUrl, description, author, version } = parsed;
 
     const thumbnail_url = req.file ? `/uploads/${req.file.filename}` : (imageUrl !== undefined ? imageUrl : undefined);
-    const tagArray = tags ? (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()) : tags) : undefined;
+    const tagArray = tags !== undefined ? normalizeTags(tags) : undefined;
 
     const sets: string[] = [];
     const params: any[] = [];

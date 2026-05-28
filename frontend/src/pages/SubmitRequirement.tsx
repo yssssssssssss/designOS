@@ -1,484 +1,167 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Steps, Card, Button, Input, Tag, Spin, message,
-  Timeline, Collapse, Result, Alert, Progress,
-} from 'antd';
-import {
-  RobotOutlined, CheckCircleOutlined, EditOutlined,
-  SendOutlined, FileDoneOutlined, BulbOutlined,
-} from '@ant-design/icons';
+import { Steps, Form, Input, Select, DatePicker, Button, message, Alert, Tag } from 'antd';
+import { ArrowLeftOutlined, SendOutlined, RobotOutlined } from '@ant-design/icons';
 import { useMutation } from '@tanstack/react-query';
 import api from '../utils/api';
 
-const { TextArea } = Input;
-const { Panel } = Collapse;
-
-// 11节报告结构
-const REPORT_SECTIONS = [
-  '需求摘要',
-  '业务目标',
-  '用户场景',
-  '关键设计问题',
-  '页面信息架构建议',
-  '外部竞品参考',
-  '内部优质案例',
-  '推荐组件与 Token',
-  '页面状态清单',
-  '风险与待确认问题',
-  'AI 生成设计稿 Prompt',
-];
-
-interface ChecklistItem {
-  id: string;
-  name: string;
-  status: 'hit' | 'partial' | 'missing';
-}
-
-interface ClarifyQuestion {
-  id: string;
-  checklistId: string;
-  question: string;
-  options?: string[];
-  answer?: string;
-  skipped?: boolean;
-}
-
 const SubmitRequirement: React.FC = () => {
   const navigate = useNavigate();
+  const [form] = Form.useForm();
   const [currentStep, setCurrentStep] = useState(0);
-  const [title, setTitle] = useState('');
-  const [rawDesc, setRawDesc] = useState('');
-  const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
-  const [questions, setQuestions] = useState<ClarifyQuestion[]>([]);
-  const [currentQIdx, setCurrentQIdx] = useState(0);
-  const [answerInput, setAnswerInput] = useState('');
-  const [reportSections, setReportSections] = useState<string[]>([]);
-  const [editingIdx, setEditingIdx] = useState<number | null>(null);
-  const [editContent, setEditContent] = useState('');
-  const [aiError, setAiError] = useState<string | null>(null);
+  const [requirementId, setRequirementId] = useState<string | null>(null);
+  const [aiQuestions, setAiQuestions] = useState<any[]>([]);
+  const [checklist, setChecklist] = useState<any[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
 
-  // Step 1 -> 2: 调用真实AI分析需求
+  const createMutation = useMutation({
+    mutationFn: (data: any) => api.post('/requirements', data),
+    onSuccess: (res) => { setRequirementId(res.data.data.id); message.success('需求已保存'); setCurrentStep(1); },
+    onError: (err: any) => { message.error(err.response?.data?.error || '创建失败'); },
+  });
+
   const analyzeMutation = useMutation({
-    mutationFn: async (data: { title: string; description: string }) => {
-      setAiError(null);
-      const res = await api.post('/requirements/clarify-session', data);
-      return res.data.data;
-    },
-    onSuccess: (data) => {
-      setChecklist(data.checklist || []);
-      setQuestions(data.questions || []);
-      setCurrentQIdx(0);
-      setCurrentStep(1);
-    },
-    onError: (err: any) => {
-      const msg = err.response?.data?.error || 'AI 分析失败，请检查网络或稍后重试';
-      setAiError(msg);
-      message.error(msg);
-    },
-  });
-
-  // Step 2 -> 3: 调用真实AI生成报告
-  const generateReportMutation = useMutation({
-    mutationFn: async (answers: ClarifyQuestion[]) => {
-      setAiError(null);
-      const res = await api.post('/requirements/clarify-session/generate-report', {
-        title,
-        description: rawDesc,
-        answers: answers.map((q) => ({
-          checklistId: q.checklistId,
-          question: q.question,
-          answer: q.answer,
-        })),
-      });
-      return res.data.data;
-    },
-    onSuccess: (data) => {
-      const rawReport = data.report || '';
-      // 清理顶层 # 标题，然后按 ## 1. ## 2. ... 分割
-      let cleaned = rawReport.replace(/^#\s+.*\n+/m, '');
-      const sections: string[] = [];
-      const regex = /##\s+\d+[\.\、\s]\s*[^\n]*/g;
-      let match;
-      const indices: number[] = [];
-      while ((match = regex.exec(cleaned)) !== null) {
-        indices.push(match.index);
-      }
-      for (let i = 0; i < indices.length; i++) {
-        const start = indices[i];
-        const end = i < indices.length - 1 ? indices[i + 1] : cleaned.length;
-        sections.push(cleaned.slice(start, end).trim());
-      }
-      // 兜底
-      if (sections.length === 0) {
-        sections.push(cleaned || rawReport);
-      }
-      setReportSections(sections);
-      setCurrentStep(2);
-    },
-    onError: (err: any) => {
-      const msg = err.response?.data?.error || '报告生成失败，请稍后重试';
-      setAiError(msg);
-      message.error(msg);
-    },
-  });
-
-  // Step 3 -> 4: 提交最终需求
-  const submitMutation = useMutation({
     mutationFn: async () => {
-      const res = await api.post('/requirements', {
-        title,
-        description: rawDesc,
-        priority: 'medium',
-        analysisReport: reportSections.join('\n\n---\n\n'),
-        fullCycleDoc: reportSections.join('\n\n---\n\n'),
-      });
-      return res.data;
+      const values = form.getFieldsValue();
+      if (requirementId) {
+        await api.patch(`/requirements/${requirementId}/status`, { status: 'clarifying' });
+      }
+      const res = await api.post('/requirements/clarify-session', { title: values.title, description: values.description, tags: values.tags || [] });
+      return res.data.data;
     },
-    onSuccess: () => {
-      message.success('需求提交成功！');
-      setCurrentStep(3);
-    },
-    onError: (err: any) => {
-      message.error(err.response?.data?.error || '提交失败');
-    },
+    onSuccess: (data) => { setAiQuestions(data.questions || []); setChecklist(data.checklist || []); message.success('AI 已分析需求'); setCurrentStep(2); },
   });
 
-  const handleStartClarify = () => {
-    if (!title.trim() || !rawDesc.trim()) {
-      message.warning('请填写需求标题和描述');
-      return;
-    }
-    analyzeMutation.mutate({ title, description: rawDesc });
-  };
+  const submitClarificationMutation = useMutation({
+    mutationFn: async () => {
+      if (!requirementId) return;
+      await api.patch(`/requirements/${requirementId}/clarification`, { clarification_data: { answers } });
+      await api.patch(`/requirements/${requirementId}/status`, { status: 'clarified' });
+    },
+    onSuccess: () => { message.success('需求澄清完成'); navigate('/my-requirements'); },
+  });
 
-  const handleAnswer = (skipped = false) => {
-    const newQuestions = [...questions];
-    newQuestions[currentQIdx] = {
-      ...newQuestions[currentQIdx],
-      answer: skipped ? '（待业务方确认）' : answerInput,
-      skipped,
-    };
-    setQuestions(newQuestions);
-    setAnswerInput('');
+  const handleCreate = (values: any) => { createMutation.mutate(values); };
+  const handleAnswer = (questionId: string, value: string) => { setAnswers(prev => ({ ...prev, [questionId]: value })); };
 
-    if (currentQIdx < questions.length - 1) {
-      setCurrentQIdx(currentQIdx + 1);
-    } else {
-      // 全部回答完毕，更新 checklist 并生成报告
-      const updatedChecklist = checklist.map((item) => {
-        const q = newQuestions.find((qq) => qq.checklistId === item.id);
-        if (q && !q.skipped) {
-          return { ...item, status: 'hit' as const };
-        }
-        return item;
-      });
-      setChecklist(updatedChecklist);
-      generateReportMutation.mutate(newQuestions);
-    }
-  };
-
-  const handleEditSection = (idx: number) => {
-    setEditingIdx(idx);
-    setEditContent(reportSections[idx]);
-  };
-
-  const handleSaveSection = () => {
-    if (editingIdx === null) return;
-    const newReport = [...reportSections];
-    newReport[editingIdx] = editContent;
-    setReportSections(newReport);
-    setEditingIdx(null);
-    message.success('已保存修改');
-  };
-
-  // 计算核对表进度
-  const progressPercent = checklist.length > 0
-    ? Math.round((checklist.filter((c) => c.status === 'hit').length / checklist.length) * 100)
-    : 0;
+  const steps = [
+    { title: '填写需求', description: '基本信息' },
+    { title: 'AI 分析', description: '智能评估' },
+    { title: '需求澄清', description: '补充信息' },
+  ];
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="flex items-center gap-3 mb-6">
-        <BulbOutlined className="text-2xl text-primary" />
-        <h2 className="text-2xl font-bold m-0">提交新需求</h2>
+    <div className="max-w-2xl mx-auto animate-slide-up">
+      <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/my-requirements')}
+        className="!rounded-full !mb-5 !h-8 !px-3 !text-[13px] !font-medium !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95] hover:!text-[#4c1d95]">返回我的需求</Button>
+
+      <div className="text-center mb-7">
+        <h2 className="text-[22px] font-semibold text-[#1d1d1f] mb-1">提交新需求</h2>
+        <p className="text-[13px] text-[#6e6e73]">填写基本信息后，AI 将帮助您完善需求</p>
       </div>
 
-      {aiError && (
-        <Alert
-          message="AI 服务异常"
-          description={aiError}
-          type="error"
-          showIcon
-          closable
-          className="mb-4"
-          onClose={() => setAiError(null)}
-        />
-      )}
+      <div className="bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card p-6 mb-5">
+        <Steps current={currentStep} items={steps} className="mb-8" />
 
-      <Steps
-        current={currentStep}
-        items={[
-          { title: '初始描述', icon: <EditOutlined /> },
-          { title: 'AI 澄清', icon: <RobotOutlined /> },
-          { title: '确认报告', icon: <FileDoneOutlined /> },
-          { title: '提交完成', icon: <CheckCircleOutlined /> },
-        ]}
-        className="mb-8"
-      />
+        {currentStep === 0 && (
+          <Form form={form} onFinish={handleCreate} layout="vertical" requiredMark={false}>
+            <Form.Item name="title" label={<span className="text-[13px] font-medium text-[#1d1d1f]">需求标题</span>} rules={[{ required: true, message: '请输入标题' }]}>
+              <Input placeholder="简洁描述您的设计需求" className="input-apple" />
+            </Form.Item>
+            <Form.Item name="description" label={<span className="text-[13px] font-medium text-[#1d1d1f]">需求描述</span>} rules={[{ required: true, message: '请输入描述' }]}>
+              <Input.TextArea rows={4} placeholder="详细描述设计需求，包括目标、场景、约束等"
+                className="!rounded-xl !bg-[#f5f5f7] !border-transparent focus:!border-[#4c1d95]/30 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.06)] transition-all" />
+            </Form.Item>
+            <Form.Item name="priority" label={<span className="text-[13px] font-medium text-[#1d1d1f]">优先级</span>} initialValue="medium">
+              <Select options={[{ value: 'low', label: '低' }, { value: 'medium', label: '中' }, { value: 'high', label: '高' }, { value: 'urgent', label: '紧急' }]} className="!rounded-xl" />
+            </Form.Item>
+            <Form.Item name="tags" label={<span className="text-[13px] font-medium text-[#1d1d1f]">需求标签</span>}>
+              <Select mode="tags" placeholder="输入标签，如 app、h5、web" className="!rounded-xl" />
+            </Form.Item>
+            <Form.Item name="deadline" label={<span className="text-[13px] font-medium text-[#1d1d1f]">期望截止日期</span>}>
+              <DatePicker className="w-full !rounded-xl !h-11 !bg-[#f5f5f7] !border-transparent" />
+            </Form.Item>
+            <Form.Item className="mb-0 mt-6">
+              <Button type="primary" htmlType="submit" loading={createMutation.isPending} block size="large"
+                className="!h-11 !rounded-full !bg-[#1d1d1f] !border-0 !font-medium !text-[14px] hover:!bg-[#333336] transition-all duration-200">保存并继续</Button>
+            </Form.Item>
+          </Form>
+        )}
 
-      {/* 步骤1: 初始描述 */}
-      {currentStep === 0 && (
-        <Card
-          title={<span className="text-lg font-medium">步骤 1：描述你的需求</span>}
-          className="shadow-sm"
-        >
-          <div className="space-y-5">
-            <div>
-              <label className="block text-sm font-medium mb-2 text-gray-700">
-                需求标题 <span className="text-red-500">*</span>
-              </label>
-              <Input
-                placeholder="例如：首页改版 Banner 区域优化"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                size="large"
-                className="rounded-lg"
-              />
+        {currentStep === 1 && (
+          <div className="text-center py-10">
+            <div className="w-14 h-14 rounded-2xl bg-[#4c1d95] flex items-center justify-center mx-auto mb-5">
+              <RobotOutlined className="text-white text-xl" />
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-2 text-gray-700">
-                原始需求描述 <span className="text-red-500">*</span>
-              </label>
-              <TextArea
-                placeholder="粘贴 PRD、会议纪要、或口述需求... AI 会帮你分析和补全"
-                value={rawDesc}
-                onChange={(e) => setRawDesc(e.target.value)}
-                rows={8}
-                className="rounded-lg"
-              />
-              <p className="text-xs text-gray-400 mt-2">
-                支持粘贴文档、截图描述、甚至零散的想法，AI 会逐项分析并追问缺失信息。
-              </p>
-            </div>
-            <Button
-              type="primary"
-              size="large"
-              icon={<RobotOutlined />}
-              onClick={handleStartClarify}
-              loading={analyzeMutation.isPending}
-              disabled={!title.trim() || !rawDesc.trim()}
-              className="rounded-lg"
-            >
-              {analyzeMutation.isPending ? 'AI 分析中...' : '开始 AI 澄清'}
-            </Button>
+            <h3 className="text-[16px] font-semibold text-[#1d1d1f] mb-1.5">AI 需求分析</h3>
+            <p className="text-[13px] text-[#6e6e73] mb-6 max-w-sm mx-auto">AI 将对照设计需求检查清单，分析您的需求完整度，并生成需要补充的问题。</p>
+            <Button type="primary" icon={<RobotOutlined />} onClick={() => analyzeMutation.mutate()} loading={analyzeMutation.isPending} size="large"
+              className="!h-11 !rounded-full !px-7 !bg-[#4c1d95] !border-0 !font-medium hover:!bg-[#3b0764]">开始 AI 分析</Button>
+
+            {checklist.length > 0 && (
+              <div className="mt-7 text-left max-w-md mx-auto">
+                <h4 className="text-[13px] font-semibold text-[#1d1d1f] mb-2.5">需求完整度检查</h4>
+                <div className="space-y-1.5">
+                  {checklist.map((item: any) => (
+                    <div key={item.id} className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#f5f5f7]">
+                      <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                        item.status === 'hit' ? 'bg-[#34c759]' : item.status === 'partial' ? 'bg-[#ff9f0a]' : 'bg-[#ff3b30]'
+                      }`} />
+                      <span className="text-[13px] text-[#1d1d1f]">{item.name}</span>
+                      <Tag className="tag-pill !ml-auto" style={{
+                        backgroundColor: item.status === 'hit' ? '#34c75912' : item.status === 'partial' ? '#ff9f0a12' : '#ff3b3012',
+                        color: item.status === 'hit' ? '#34c759' : item.status === 'partial' ? '#ff9f0a' : '#ff3b30',
+                      }}>
+                        {item.status === 'hit' ? '已满足' : item.status === 'partial' ? '部分满足' : '待补充'}
+                      </Tag>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        </Card>
-      )}
+        )}
 
-      {/* 步骤2: AI 澄清 */}
-      {currentStep === 1 && (
-        <div className="space-y-4">
-          {/* 核对表 */}
-          <Card
-            title={<span className="font-medium">需求信息核对表</span>}
-            size="small"
-            className="shadow-sm"
-          >
-            <Progress percent={progressPercent} size="small" className="mb-3" />
-            <div className="flex flex-wrap gap-2">
-              {checklist.map((item) => (
-                <Tag
-                  key={item.id}
-                  color={item.status === 'hit' ? 'success' : item.status === 'partial' ? 'warning' : 'error'}
-                  className="px-3 py-1 text-sm"
-                >
-                  {item.status === 'hit' ? '✅' : item.status === 'partial' ? '🟡' : '❌'} {item.name}
-                </Tag>
+        {currentStep === 2 && (
+          <div>
+            <Alert message="AI 澄清环节" description="请回答以下问题，帮助设计师更好地理解您的需求。" type="info" showIcon
+              className="!rounded-xl !mb-5 !border-[#4c1d95]/15 !bg-[#4c1d95]/5" />
+
+            <div className="space-y-4">
+              {aiQuestions.map((q: any, idx: number) => (
+                <div key={q.id} className="bg-[#f5f5f7] rounded-xl p-4">
+                  <div className="flex items-start gap-2.5 mb-2.5">
+                    <div className="w-6 h-6 rounded-full bg-[#4c1d95] flex items-center justify-center text-white text-[11px] font-bold flex-shrink-0">{idx + 1}</div>
+                    <div>
+                      <p className="text-[13px] font-medium text-[#1d1d1f]">{q.question}</p>
+                      {q.options && (
+                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                          {q.options.map((opt: string) => (
+                            <Button key={opt} size="small" onClick={() => handleAnswer(q.checklistId, opt)}
+                              className={`!rounded-full !text-[12px] !h-7 ${
+                                answers[q.checklistId] === opt ? '!bg-[#1d1d1f] !text-white !border-[#1d1d1f]' : '!bg-white !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95]'
+                              }`}>{opt}</Button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <Input.TextArea value={answers[q.checklistId] || ''} onChange={(e) => handleAnswer(q.checklistId, e.target.value)}
+                    placeholder="请输入您的回答..." rows={2}
+                    className="!rounded-lg !bg-white !border-transparent focus:!border-[#4c1d95]/30 transition-all" />
+                </div>
               ))}
             </div>
-          </Card>
 
-          {/* 当前问题 */}
-          {currentQIdx < questions.length && (
-            <Card
-              title={
-                <span className="flex items-center gap-2">
-                  <RobotOutlined />
-                  AI 追问（{currentQIdx + 1} / {questions.length}）
-                </span>
-              }
-              className="shadow-sm"
-            >
-              <div className="mb-4">
-                <div className="bg-blue-50 rounded-lg p-4 mb-4">
-                  <p className="text-base font-medium text-blue-900 m-0">
-                    {questions[currentQIdx].question}
-                  </p>
-                </div>
-                {questions[currentQIdx].options && questions[currentQIdx].options!.length > 0 && (
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {questions[currentQIdx].options!.map((opt) => (
-                      <Button
-                        key={opt}
-                        size="middle"
-                        onClick={() => setAnswerInput(opt)}
-                        type={answerInput === opt ? 'primary' : 'default'}
-                        className="rounded-full"
-                      >
-                        {opt}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-                <TextArea
-                  placeholder="请输入你的回答..."
-                  value={answerInput}
-                  onChange={(e) => setAnswerInput(e.target.value)}
-                  rows={3}
-                  className="rounded-lg"
-                />
-              </div>
-              <div className="flex gap-3">
-                <Button onClick={() => handleAnswer(true)} size="large" className="rounded-lg">
-                  跳过
-                </Button>
-                <Button
-                  type="primary"
-                  icon={<SendOutlined />}
-                  onClick={() => handleAnswer(false)}
-                  disabled={!answerInput.trim()}
-                  size="large"
-                  className="rounded-lg"
-                >
-                  提交回答
-                </Button>
-              </div>
-            </Card>
-          )}
-
-          {/* 已回答的问题 */}
-          {questions.some((q) => q.answer) && (
-            <Card title="已回答" size="small" className="shadow-sm">
-              <Timeline>
-                {questions.filter((q) => q.answer).map((q) => (
-                  <Timeline.Item key={q.id}>
-                    <p className="text-sm text-gray-500 mb-1">{q.question}</p>
-                    <p className="text-sm font-medium text-gray-800">{q.answer}</p>
-                  </Timeline.Item>
-                ))}
-              </Timeline>
-            </Card>
-          )}
-
-          {generateReportMutation.isPending && (
-            <Card className="text-center py-12 shadow-sm">
-              <Spin size="large" />
-              <p className="mt-4 text-gray-500 text-base">AI 正在生成设计分析报告...</p>
-              <p className="text-xs text-gray-400 mt-1">这可能需要 10-30 秒</p>
-            </Card>
-          )}
-        </div>
-      )}
-
-      {/* 步骤3: 确认报告 */}
-      {currentStep === 2 && (
-        <div className="space-y-4">
-          <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-lg font-bold m-0">设计分析报告</h3>
-              <p className="text-xs text-gray-400 mt-1">共 {REPORT_SECTIONS.length} 节，可逐节修改后提交</p>
+            <div className="mt-6 flex gap-2.5">
+              <Button onClick={() => setCurrentStep(1)}
+                className="!rounded-full !h-10 !px-5 !font-medium !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95]">上一步</Button>
+              <Button type="primary" icon={<SendOutlined />} onClick={() => submitClarificationMutation.mutate()} loading={submitClarificationMutation.isPending}
+                className="!rounded-full !h-10 !px-5 !font-medium !bg-[#4c1d95] !border-0 hover:!bg-[#3b0764]">提交澄清结果</Button>
             </div>
-            <Button
-              type="primary"
-              icon={<CheckCircleOutlined />}
-              loading={submitMutation.isPending}
-              onClick={() => submitMutation.mutate()}
-              size="large"
-              className="rounded-lg"
-            >
-              确认并提交需求
-            </Button>
           </div>
-
-          <Collapse defaultActiveKey={['0']} className="shadow-sm">
-            {reportSections.map((section, idx) => {
-              const sectionTitle = REPORT_SECTIONS[idx] || `第 ${idx + 1} 节`;
-              return (
-                <Panel
-                  header={
-                    <div className="flex items-center justify-between w-full pr-8">
-                      <span className="font-medium">
-                        {idx + 1}. {sectionTitle}
-                      </span>
-                      <Button
-                        type="link"
-                        size="small"
-                        icon={<EditOutlined />}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEditSection(idx);
-                        }}
-                      >
-                        修改
-                      </Button>
-                    </div>
-                  }
-                  key={idx.toString()}
-                >
-                  {editingIdx === idx ? (
-                    <div className="space-y-2">
-                      <TextArea
-                        value={editContent}
-                        onChange={(e) => setEditContent(e.target.value)}
-                        rows={10}
-                        className="rounded-lg font-mono text-sm"
-                      />
-                      <div className="flex gap-2">
-                        <Button type="primary" size="small" onClick={handleSaveSection} className="rounded-lg">
-                          保存
-                        </Button>
-                        <Button size="small" onClick={() => setEditingIdx(null)} className="rounded-lg">
-                          取消
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="prose prose-sm max-w-none whitespace-pre-wrap text-gray-700 leading-relaxed">
-                      {section}
-                    </div>
-                  )}
-                </Panel>
-              );
-            })}
-          </Collapse>
-        </div>
-      )}
-
-      {/* 步骤4: 提交完成 */}
-      {currentStep === 3 && (
-        <Result
-          status="success"
-          title="需求提交成功！"
-          subTitle="设计团队已收到你的需求，可以在「我的需求」中查看进度。"
-          extra={[
-            <Button type="primary" key="list" size="large" className="rounded-lg" onClick={() => navigate('/my-requirements')}>
-              返回我的需求
-            </Button>,
-            <Button key="new" size="large" className="rounded-lg" onClick={() => {
-              setCurrentStep(0);
-              setTitle('');
-              setRawDesc('');
-              setChecklist([]);
-              setQuestions([]);
-              setReportSections([]);
-              setAiError(null);
-            }}>
-              再提一个需求
-            </Button>,
-          ]}
-        />
-      )}
+        )}
+      </div>
     </div>
   );
 };

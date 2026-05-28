@@ -1,9 +1,15 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { query } from '../utils/db';
 import { authenticateToken } from '../middleware/auth';
+import { validateInput } from '../utils/validation';
 
 const router = Router();
 router.use(authenticateToken);
+
+const activityQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
 
 // Dashboard stats
 router.get('/stats', async (req, res) => {
@@ -49,7 +55,10 @@ router.get('/stats', async (req, res) => {
 // Recent activity
 router.get('/activity', async (req, res) => {
   try {
-    const { limit = 20 } = req.query;
+    const parsed = validateInput(activityQuerySchema.safeParse(req.query), res);
+    if (!parsed) return;
+
+    const { limit } = parsed;
     const user = req.user!;
 
     let sql = `
@@ -71,7 +80,7 @@ router.get('/activity', async (req, res) => {
     }
 
     sql += ` ORDER BY l.created_at DESC LIMIT $${idx++}`;
-    params.push(parseInt(limit as string));
+    params.push(limit);
 
     const result = await query(sql, params);
     res.json({ success: true, data: result.rows });

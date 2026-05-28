@@ -14,7 +14,10 @@ interface AuthState {
   token: string | null;
   user: User | null;
   setAuth: (token: string, user: User) => void;
+  setToken: (token: string) => void;
+  setUser: (user: User) => void;
   clearAuth: () => void;
+  logout: () => void;
   isAdmin: () => boolean;
   isRequester: () => boolean;
   isDesigner: () => boolean;
@@ -27,7 +30,10 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       user: null,
       setAuth: (token, user) => set({ token, user }),
+      setToken: (token) => set({ token }),
+      setUser: (user) => set({ user }),
       clearAuth: () => set({ token: null, user: null }),
+      logout: () => set({ token: null, user: null }),
       isAdmin: () => get().user?.role === 'admin',
       isRequester: () => get().user?.role === 'requester',
       isDesigner: () => get().user?.role === 'designer',

@@ -6,6 +6,27 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../utils/api';
 import { useAuthStore } from '../store/auth';
 
+const statusColors: Record<string, string> = {
+  draft: '#aeaeb2', clarifying: '#4c1d95', clarified: '#34c759',
+  pending_review: '#ff9f0a', review_rejected: '#ff3b30', full_doc_ready: '#5856d6',
+  designing: '#007aff', design_review: '#ff9f0a', design_rejected: '#ff3b30',
+  pending_acceptance: '#ff9f0a', completed: '#34c759', cancelled: '#aeaeb2',
+};
+
+const statusTexts: Record<string, string> = {
+  draft: '草稿', clarifying: 'AI澄清中', clarified: '已澄清',
+  pending_review: '待初审', review_rejected: '初审退回', full_doc_ready: '全周期文档就绪',
+  designing: '设计中', design_review: '设计审核中', design_rejected: '设计被退回',
+  pending_acceptance: '待验收', completed: '已完成', cancelled: '已取消',
+};
+
+const priorityMap: Record<string, { bg: string; color: string; label: string }> = {
+  urgent: { bg: '#ff3b3012', color: '#ff3b30', label: '紧急' },
+  high: { bg: '#ff9f0a12', color: '#ff9f0a', label: '高' },
+  medium: { bg: '#007aff12', color: '#007aff', label: '中' },
+  low: { bg: '#aeaeb212', color: '#aeaeb2', label: '低' },
+};
+
 const Requirements: React.FC = () => {
   const navigate = useNavigate();
   const { user, isRequester, isAdmin, isDesignLeader } = useAuthStore();
@@ -34,17 +55,12 @@ const Requirements: React.FC = () => {
       form.resetFields();
       queryClient.invalidateQueries({ queryKey: ['requirements'] });
     },
-    onError: (err: any) => {
-      message.error(err.response?.data?.error || '创建失败');
-    },
+    onError: (err: any) => { message.error(err.response?.data?.error || '创建失败'); },
   });
 
   const assignMutation = useMutation({
     mutationFn: (data: { id: string; designLeaderId?: string; designerId?: string }) =>
-      api.patch(`/requirements/${data.id}/assign`, {
-        designLeaderId: data.designLeaderId,
-        designerId: data.designerId,
-      }),
+      api.patch(`/requirements/${data.id}/assign`, { designLeaderId: data.designLeaderId, designerId: data.designerId }),
     onSuccess: () => {
       message.success('指派成功');
       setIsAssignModalOpen(false);
@@ -52,234 +68,106 @@ const Requirements: React.FC = () => {
       setAssigningRecord(null);
       queryClient.invalidateQueries({ queryKey: ['requirements'] });
     },
-    onError: (err: any) => {
-      message.error(err.response?.data?.error || '指派失败');
-    },
+    onError: (err: any) => { message.error(err.response?.data?.error || '指派失败'); },
   });
-
-  const statusColors: Record<string, string> = {
-    draft: 'default',
-    clarifying: 'processing',
-    clarified: 'cyan',
-    pending_review: 'warning',
-    review_rejected: 'error',
-    full_doc_ready: 'purple',
-    designing: 'blue',
-    design_review: 'orange',
-    design_rejected: 'red',
-    pending_acceptance: 'gold',
-    completed: 'success',
-    cancelled: 'default',
-  };
-
-  const statusTexts: Record<string, string> = {
-    draft: '草稿',
-    clarifying: 'AI澄清中',
-    clarified: '已澄清',
-    pending_review: '待初审',
-    review_rejected: '初审退回',
-    full_doc_ready: '全周期文档就绪',
-    designing: '设计中',
-    design_review: '设计审核中',
-    design_rejected: '设计被退回',
-    pending_acceptance: '待验收',
-    completed: '已完成',
-    cancelled: '已取消',
-  };
 
   const handleAssign = (record: any) => {
     setAssigningRecord(record);
-    // 初始选项：如果已有指派，显示当前人
-    setLeaderOptions(
-      record.design_leader_id && record.design_leader_name
-        ? [{ value: record.design_leader_id, label: record.design_leader_name }]
-        : []
-    );
-    setDesignerOptions(
-      record.designer_id && record.designer_name
-        ? [{ value: record.designer_id, label: record.designer_name }]
-        : []
-    );
-    assignForm.setFieldsValue({
-      designLeaderId: record.design_leader_id,
-      designerId: record.designer_id,
-    });
+    setLeaderOptions(record.design_leader_id ? [{ value: record.design_leader_id, label: record.design_leader_name }] : []);
+    setDesignerOptions(record.designer_id ? [{ value: record.designer_id, label: record.designer_name }] : []);
+    assignForm.setFieldsValue({ designLeaderId: record.design_leader_id, designerId: record.designer_id });
     setIsAssignModalOpen(true);
   };
 
   const searchUsers = async (role: string, keyword: string) => {
     if (!keyword.trim()) return [];
     const res = await api.get(`/users/by-role/${role}?search=${encodeURIComponent(keyword.trim())}`);
-    return res.data.data.map((u: any) => ({
-      value: u.id,
-      label: `${u.display_name}${u.tags ? ` (${u.tags.join(', ')})` : ''}`,
-    }));
+    return res.data.data.map((u: any) => ({ value: u.id, label: `${u.display_name}${u.tags ? ` (${u.tags.join(', ')})` : ''}` }));
   };
 
   const handleAssignSubmit = (values: any) => {
     if (!assigningRecord) return;
-    assignMutation.mutate({
-      id: assigningRecord.id,
-      designLeaderId: values.designLeaderId,
-      designerId: values.designerId,
-    });
+    assignMutation.mutate({ id: assigningRecord.id, designLeaderId: values.designLeaderId, designerId: values.designerId });
   };
 
   const canAssign = (record: any) => {
-    // Design Leader and Admin can assign any requirement
-    if (isDesignLeader() || isAdmin()) {
-      return record.status === 'full_doc_ready' && (!record.design_leader_id || !record.designer_id);
-    }
-    // Requester can only assign their own requirement
-    if (isRequester() && record.requester_id === user?.id) {
-      return record.status === 'full_doc_ready' && (!record.design_leader_id || !record.designer_id);
-    }
+    if (isDesignLeader() || isAdmin()) return record.status === 'full_doc_ready' && (!record.design_leader_id || !record.designer_id);
+    if (isRequester() && record.requester_id === user?.id) return record.status === 'full_doc_ready' && (!record.design_leader_id || !record.designer_id);
     return false;
   };
 
   const columns = [
-    { title: '标题', dataIndex: 'title', key: 'title' },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      render: (status: string) => (
-        <Tag color={statusColors[status]}>{statusTexts[status] || status}</Tag>
-      ),
-    },
-    {
-      title: '优先级',
-      dataIndex: 'priority',
-      key: 'priority',
-      render: (p: string) => (
-        <Tag color={p === 'urgent' ? 'red' : p === 'high' ? 'orange' : p === 'medium' ? 'blue' : 'default'}>
-          {p === 'urgent' ? '紧急' : p === 'high' ? '高' : p === 'medium' ? '中' : '低'}
-        </Tag>
-      ),
-    },
-    { title: '需求方', dataIndex: 'requester_name', key: 'requester' },
-    { title: '设计Leader', dataIndex: 'design_leader_name', key: 'leader' },
-    { title: '设计师', dataIndex: 'designer_name', key: 'designer' },
-    {
-      title: '操作',
-      key: 'action',
-      render: (_: any, record: any) => (
-        <Space>
-          <Button icon={<EyeOutlined />} onClick={() => navigate(`/requirements/${record.id}`)}>
-            查看
-          </Button>
-          {canAssign(record) && (
-            <Button
-              type="primary"
-              icon={<UserAddOutlined />}
-              onClick={() => handleAssign(record)}
-            >
-              指派
-            </Button>
-          )}
-        </Space>
-      ),
-    },
+    { title: '标题', dataIndex: 'title', key: 'title', render: (t: string) => <span className="font-medium text-[#1d1d1f] text-[13px]">{t}</span> },
+    { title: '状态', dataIndex: 'status', key: 'status', render: (s: string) => (
+      <Tag className="tag-pill" style={{ backgroundColor: `${statusColors[s]}12`, color: statusColors[s] }}>{statusTexts[s] || s}</Tag>
+    )},
+    { title: '优先级', dataIndex: 'priority', key: 'priority', render: (p: string) => {
+      const c = priorityMap[p] || priorityMap.medium;
+      return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full" style={{ backgroundColor: c.bg, color: c.color }}>{c.label}</span>;
+    }},
+    { title: '需求方', dataIndex: 'requester_name', key: 'requester', render: (t: string) => <span className="text-[13px] text-[#6e6e73]">{t}</span> },
+    { title: '设计Leader', dataIndex: 'design_leader_name', key: 'leader', render: (t: string) => <span className="text-[13px] text-[#6e6e73]">{t}</span> },
+    { title: '设计师', dataIndex: 'designer_name', key: 'designer', render: (t: string) => <span className="text-[13px] text-[#6e6e73]">{t}</span> },
+    { title: '操作', key: 'action', render: (_: any, record: any) => (
+      <Space size={4}>
+        <Button icon={<EyeOutlined />} onClick={() => navigate(`/requirements/${record.id}`)}
+          className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95] hover:!text-[#4c1d95]">查看</Button>
+        {canAssign(record) && (
+          <Button type="primary" icon={<UserAddOutlined />} onClick={() => handleAssign(record)}
+            className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !bg-[#1d1d1f] !border-0 hover:!bg-[#333336]">指派</Button>
+        )}
+      </Space>
+    )},
   ];
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-2xl font-bold">需求管理</h2>
+    <div className="animate-fade-in">
+      <div className="flex justify-between items-center mb-5">
+        <div>
+          <h2 className="text-[22px] font-semibold text-[#1d1d1f]">需求管理</h2>
+          <p className="text-[13px] text-[#6e6e73] mt-0.5">管理和追踪所有设计需求</p>
+        </div>
         {(isRequester() || isAdmin()) && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsModalOpen(true)}>
-            新建需求
-          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsModalOpen(true)}
+            className="!rounded-full !h-9 !px-5 !bg-[#1d1d1f] !border-0 !font-medium !text-[13px] hover:!bg-[#333336] transition-all duration-200">新建需求</Button>
         )}
       </div>
 
-      <Table
-        columns={columns}
-        dataSource={requirements}
-        rowKey="id"
-        loading={isLoading}
-        pagination={{ pageSize: 10 }}
-      />
+      <div className="bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card overflow-hidden">
+        <Table columns={columns} dataSource={requirements} rowKey="id" loading={isLoading}
+          pagination={{ pageSize: 10, className: '!px-5 !pb-4' }} className="!border-none" />
+      </div>
 
       {/* Create Requirement Modal */}
-      <Modal
-        title="新建需求"
-        open={isModalOpen}
-        onCancel={() => setIsModalOpen(false)}
-        onOk={() => form.submit()}
-        confirmLoading={createMutation.isPending}
-      >
-        <Form form={form} onFinish={(values) => createMutation.mutate(values)} layout="vertical">
-          <Form.Item name="title" label="需求标题" rules={[{ required: true }]}>
-            <Input placeholder="请输入需求标题" />
+      <Modal title={<span className="text-[15px] font-semibold text-[#1d1d1f]">新建需求</span>}
+        open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()}
+        confirmLoading={createMutation.isPending}>
+        <Form form={form} onFinish={(values) => createMutation.mutate(values)} layout="vertical" className="mt-4">
+          <Form.Item name="title" label={<span className="text-[13px] font-medium text-[#1d1d1f]">需求标题</span>} rules={[{ required: true }]}>
+            <Input placeholder="请输入需求标题" className="input-apple" />
           </Form.Item>
-          <Form.Item name="description" label="需求描述">
-            <Input.TextArea rows={3} placeholder="简要描述需求内容" />
+          <Form.Item name="description" label={<span className="text-[13px] font-medium text-[#1d1d1f]">需求描述</span>}>
+            <Input.TextArea rows={3} placeholder="简要描述需求内容" className="!rounded-xl !bg-[#f5f5f7] !border-transparent focus:!border-[#4c1d95]/30 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.06)] transition-all" />
           </Form.Item>
-          <Form.Item name="priority" label="优先级" initialValue="medium">
-            <Select options={[
-              { value: 'low', label: '低' },
-              { value: 'medium', label: '中' },
-              { value: 'high', label: '高' },
-              { value: 'urgent', label: '紧急' },
-            ]} />
+          <Form.Item name="priority" label={<span className="text-[13px] font-medium text-[#1d1d1f]">优先级</span>} initialValue="medium">
+            <Select options={[{ value: 'low', label: '低' }, { value: 'medium', label: '中' }, { value: 'high', label: '高' }, { value: 'urgent', label: '紧急' }]} className="!rounded-xl" />
           </Form.Item>
-          <Form.Item name="deadline" label="截止日期">
-            <DatePicker className="w-full" />
+          <Form.Item name="deadline" label={<span className="text-[13px] font-medium text-[#1d1d1f]">截止日期</span>}>
+            <DatePicker className="w-full !rounded-xl !h-11 !bg-[#f5f5f7] !border-transparent" />
           </Form.Item>
         </Form>
       </Modal>
 
       {/* Assign Designers Modal */}
-      <Modal
-        title="指派设计师"
-        open={isAssignModalOpen}
-        onCancel={() => {
-          setIsAssignModalOpen(false);
-          assignForm.resetFields();
-          setAssigningRecord(null);
-        }}
-        onOk={() => assignForm.submit()}
-        confirmLoading={assignMutation.isPending}
-      >
-        <Form
-          form={assignForm}
-          onFinish={handleAssignSubmit}
-          layout="vertical"
-        >
-          <Form.Item
-            name="designLeaderId"
-            label="设计Leader"
-            rules={[{ required: true, message: '请选择设计Leader' }]}
-          >
-            <Select
-              showSearch
-              filterOption={false}
-              placeholder="输入姓名搜索设计Leader"
-              onSearch={async (val) => {
-                const opts = await searchUsers('design_leader', val);
-                setLeaderOptions(opts);
-              }}
-              options={leaderOptions}
-              notFoundContent="请输入关键词搜索"
-            />
+      <Modal title={<span className="text-[15px] font-semibold text-[#1d1d1f]">指派设计师</span>}
+        open={isAssignModalOpen} onCancel={() => { setIsAssignModalOpen(false); assignForm.resetFields(); setAssigningRecord(null); }}
+        onOk={() => assignForm.submit()} confirmLoading={assignMutation.isPending}>
+        <Form form={assignForm} onFinish={handleAssignSubmit} layout="vertical" className="mt-4">
+          <Form.Item name="designLeaderId" label={<span className="text-[13px] font-medium text-[#1d1d1f]">设计Leader</span>} rules={[{ required: true, message: '请选择' }]}>
+            <Select showSearch filterOption={false} placeholder="输入姓名搜索" onSearch={async (val) => { setLeaderOptions(await searchUsers('design_leader', val)); }} options={leaderOptions} notFoundContent="请输入关键词搜索" className="!rounded-xl" />
           </Form.Item>
-          <Form.Item
-            name="designerId"
-            label="设计师"
-            rules={[{ required: true, message: '请选择设计师' }]}
-          >
-            <Select
-              showSearch
-              filterOption={false}
-              placeholder="输入姓名搜索设计师"
-              onSearch={async (val) => {
-                const opts = await searchUsers('designer', val);
-                setDesignerOptions(opts);
-              }}
-              options={designerOptions}
-              notFoundContent="请输入关键词搜索"
-            />
+          <Form.Item name="designerId" label={<span className="text-[13px] font-medium text-[#1d1d1f]">设计师</span>} rules={[{ required: true, message: '请选择' }]}>
+            <Select showSearch filterOption={false} placeholder="输入姓名搜索" onSearch={async (val) => { setDesignerOptions(await searchUsers('designer', val)); }} options={designerOptions} notFoundContent="请输入关键词搜索" className="!rounded-xl" />
           </Form.Item>
         </Form>
       </Modal>

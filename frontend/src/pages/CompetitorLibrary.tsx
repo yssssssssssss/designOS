@@ -1,285 +1,119 @@
 import React, { useState } from 'react';
-import {
-  Card, Button, Input, Tag, Modal, Form, Select, Upload, message,
-  Empty, Pagination, Spin, Popconfirm, Image,
-} from 'antd';
-import {
-  PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined,
-  UploadOutlined, EyeOutlined,
-} from '@ant-design/icons';
+import { Button, Input, Modal, Form, message } from 'antd';
+import { PlusOutlined, SearchOutlined, LinkOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../utils/api';
-import { useAuthStore } from '../store/auth';
-
-const { TextArea } = Input;
-
-interface Competitor {
-  id: string;
-  name: string;
-  platform: string;
-  category: string;
-  description: string;
-  image_url: string;
-  tags: string[];
-  created_by_name: string;
-  created_at: string;
-}
 
 const CompetitorLibrary: React.FC = () => {
-  const { isAdmin, isDesignLeader } = useAuthStore();
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [filterPlatform, setFilterPlatform] = useState<string | undefined>();
-  const [filterCategory, setFilterCategory] = useState<string | undefined>();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [form] = Form.useForm();
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
-  const canManage = isAdmin() || isDesignLeader();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['competitors', search, page, filterPlatform, filterCategory],
-    queryFn: async () => {
-      const params: any = { page, limit: 12 };
-      if (search) params.q = search;
-      if (filterPlatform) params.platform = filterPlatform;
-      if (filterCategory) params.category = filterCategory;
-      const res = await api.get('/competitors', { params });
-      return res.data;
-    },
+  const { data: competitors } = useQuery({
+    queryKey: ['competitors'],
+    queryFn: async () => { const res = await api.get('/competitors'); return res.data.data; },
   });
 
   const createMutation = useMutation({
-    mutationFn: (formData: FormData) => api.post('/competitors', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
-    onSuccess: () => {
-      message.success('创建成功');
-      setModalOpen(false);
-      form.resetFields();
-      queryClient.invalidateQueries({ queryKey: ['competitors'] });
-    },
-    onError: (err: any) => message.error(err.response?.data?.error || '创建失败'),
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, formData }: { id: string; formData: FormData }) =>
-      api.patch(`/competitors/${id}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
-    onSuccess: () => {
-      message.success('更新成功');
-      setModalOpen(false);
-      setEditingId(null);
-      form.resetFields();
-      queryClient.invalidateQueries({ queryKey: ['competitors'] });
-    },
-    onError: (err: any) => message.error(err.response?.data?.error || '更新失败'),
+    mutationFn: (data: any) => api.post('/competitors', data),
+    onSuccess: () => { message.success('竞品添加成功'); setIsModalOpen(false); form.resetFields(); queryClient.invalidateQueries({ queryKey: ['competitors'] }); },
+    onError: (err: any) => { message.error(err.response?.data?.error || '添加失败'); },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/competitors/${id}`),
-    onSuccess: () => {
-      message.success('已删除');
-      queryClient.invalidateQueries({ queryKey: ['competitors'] });
-    },
+    onSuccess: () => { message.success('已删除'); queryClient.invalidateQueries({ queryKey: ['competitors'] }); },
   });
 
-  const handleSubmit = (values: any) => {
-    const formData = new FormData();
-    formData.append('name', values.name);
-    formData.append('platform', values.platform);
-    if (values.category) formData.append('category', values.category);
-    if (values.description) formData.append('description', values.description);
-    if (values.tags) formData.append('tags', values.tags.join(','));
-    if (values.imageUrl) formData.append('imageUrl', values.imageUrl);
-    if (values.image?.fileList?.[0]?.originFileObj) {
-      formData.append('image', values.image.fileList[0].originFileObj);
-    }
-
-    if (editingId) {
-      updateMutation.mutate({ id: editingId, formData });
-    } else {
-      createMutation.mutate(formData);
-    }
-  };
-
-  const openCreate = () => {
-    setEditingId(null);
-    form.resetFields();
-    setModalOpen(true);
-  };
-
-  const openEdit = (item: Competitor) => {
-    setEditingId(item.id);
-    form.setFieldsValue({
-      name: item.name,
-      platform: item.platform,
-      category: item.category,
-      description: item.description,
-      tags: item.tags,
-      imageUrl: item.image_url?.startsWith('http') ? item.image_url : undefined,
-    });
-    setModalOpen(true);
-  };
-
-  const competitors: Competitor[] = data?.data || [];
-  const meta = data?.meta || { total: 0, totalPages: 0 };
-  const filters = data?.filters || { platforms: [], categories: [], tags: [] };
+  const filtered = (competitors || []).filter((c: any) =>
+    c.name?.toLowerCase().includes(search.toLowerCase()) ||
+    c.tags?.some((t: string) => t.toLowerCase().includes(search.toLowerCase()))
+  );
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold m-0">竞品参考库</h2>
-        {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            新增竞品
-          </Button>
-        )}
+    <div className="animate-fade-in">
+      <div className="flex justify-between items-center mb-5">
+        <div>
+          <h2 className="text-[22px] font-semibold text-[#1d1d1f]">竞品库</h2>
+          <p className="text-[13px] text-[#6e6e73] mt-0.5">收集和管理竞品参考</p>
+        </div>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsModalOpen(true)}
+          className="!rounded-full !h-9 !px-5 !bg-[#1d1d1f] !border-0 !font-medium !text-[13px] hover:!bg-[#333336] transition-all duration-200">添加竞品</Button>
       </div>
 
-      {/* 筛选栏 */}
-      <div className="flex flex-wrap gap-3 mb-6">
-        <Input
-          placeholder="搜索名称、描述、平台..."
-          prefix={<SearchOutlined />}
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          className="w-64"
-          allowClear
-        />
-        <Select
-          placeholder="筛选平台"
-          allowClear
-          className="w-40"
-          value={filterPlatform}
-          onChange={(v) => { setFilterPlatform(v); setPage(1); }}
-          options={filters.platforms?.map((p: string) => ({ value: p, label: p }))}
-        />
-        <Select
-          placeholder="筛选分类"
-          allowClear
-          className="w-40"
-          value={filterCategory}
-          onChange={(v) => { setFilterCategory(v); setPage(1); }}
-          options={filters.categories?.map((c: string) => ({ value: c, label: c }))}
-        />
+      <div className="bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card p-4 mb-5">
+        <Input placeholder="搜索竞品名称或标签..." prefix={<SearchOutlined className="text-[#aeaeb2]" />}
+          value={search} onChange={(e) => setSearch(e.target.value)}
+          className="!rounded-full !h-10 !bg-[#f5f5f7] !border-transparent !text-[13px] focus:!border-[#4c1d95]/25 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.05)] transition-all" />
       </div>
 
-      {/* 列表 */}
-      {isLoading ? (
-        <div className="text-center py-20"><Spin size="large" /></div>
-      ) : competitors.length === 0 ? (
-        <Empty description="暂无竞品数据" className="py-20" />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {competitors.map((item) => (
-              <Card
-                key={item.id}
-                size="small"
-                className="hover:shadow-md transition-shadow"
-                cover={item.image_url ? (
-                  <div className="h-40 bg-gray-100 overflow-hidden relative group cursor-pointer" onClick={() => setPreviewImage(item.image_url)}>
-                    <img
-                      src={item.image_url.startsWith('http') ? item.image_url : `${import.meta.env.VITE_API_BASE_URL || ''}${item.image_url}`}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                      onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400x200?text=No+Image'; }}
-                    />
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                      <EyeOutlined className="text-white text-2xl" />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="h-40 bg-gray-100 flex items-center justify-center text-gray-400">暂无图片</div>
-                )}
-                actions={canManage ? [
-                  <Button type="link" icon={<EditOutlined />} onClick={() => openEdit(item)}>编辑</Button>,
-                  <Popconfirm title="确认删除？" onConfirm={() => deleteMutation.mutate(item.id)}>
-                    <Button type="link" danger icon={<DeleteOutlined />}>删除</Button>
-                  </Popconfirm>,
-                ] : undefined}
-              >
-                <div className="font-medium text-base mb-1">{item.name}</div>
-                <div className="flex gap-2 mb-2">
-                  <Tag color="cyan">{item.platform}</Tag>
-                  {item.category && <Tag color="purple">{item.category}</Tag>}
-                </div>
-                {item.description && (
-                  <p className="text-xs text-gray-500 line-clamp-2 mb-2">{item.description}</p>
-                )}
-                <div className="flex flex-wrap gap-1">
-                  {item.tags?.map((tag) => (
-                    <Tag key={tag} className="text-xs">{tag}</Tag>
-                  ))}
-                </div>
-                <div className="text-xs text-gray-400 mt-2">
-                  提交人：{item.created_by_name || '未知'} · {new Date(item.created_at).toLocaleDateString()}
-                </div>
-              </Card>
-            ))}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filtered.map((item: any) => (
+          <div key={item.id}
+            className="group bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card hover:shadow-card-hover transition-all duration-300 overflow-hidden">
+            {item.image_url && (
+              <div className="h-36 overflow-hidden bg-[#f5f5f7]">
+                <img src={item.image_url} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+              </div>
+            )}
+            <div className="p-4">
+              <div className="flex items-start justify-between mb-1.5">
+                <h3 className="font-semibold text-[#1d1d1f] text-[14px]">{item.name}</h3>
+                <Button type="text" size="small" icon={<DeleteOutlined />}
+                  onClick={() => deleteMutation.mutate(item.id)}
+                  className="!text-[#aeaeb2] hover:!text-[#ff3b30] opacity-0 group-hover:opacity-100 transition-opacity !h-6 !w-6" />
+              </div>
+              <p className="text-[13px] text-[#6e6e73] line-clamp-2 mb-2.5 leading-relaxed">{item.description}</p>
+              <div className="flex flex-wrap gap-1 mb-2.5">
+                {item.tags?.map((tag: string) => (
+                  <span key={tag} className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#f5f5f7] text-[#6e6e73]">{tag}</span>
+                ))}
+              </div>
+              {item.metadata?.sourceUrl && (
+                <a href={item.metadata.sourceUrl} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[12px] font-medium text-[#4c1d95] hover:underline">
+                  <LinkOutlined className="text-[10px]" />访问链接
+                </a>
+              )}
+            </div>
           </div>
-          <div className="flex justify-end mt-6">
-            <Pagination
-              current={page}
-              pageSize={12}
-              total={meta.total}
-              onChange={setPage}
-            />
-          </div>
-        </>
+        ))}
+      </div>
+
+      {filtered.length === 0 && (
+        <div className="text-center py-16 text-[#aeaeb2]">
+          <SearchOutlined className="text-3xl mb-2 opacity-20" />
+          <p className="text-[13px]">未找到匹配的竞品</p>
+        </div>
       )}
 
-      {/* 新建/编辑弹窗 */}
-      <Modal
-        title={editingId ? '编辑竞品' : '新增竞品'}
-        open={modalOpen}
-        onCancel={() => { setModalOpen(false); setEditingId(null); form.resetFields(); }}
-        onOk={() => form.submit()}
-        confirmLoading={createMutation.isPending || updateMutation.isPending}
-        width={600}
-      >
-        <Form form={form} onFinish={handleSubmit} layout="vertical">
-          <Form.Item name="name" label="竞品名称" rules={[{ required: true }]}>
-            <Input placeholder="例如：淘宝618女装会场" />
+      <Modal title={<span className="text-[15px] font-semibold text-[#1d1d1f]">添加竞品</span>}
+        open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()} confirmLoading={createMutation.isPending}>
+        <Form form={form} onFinish={(values) => createMutation.mutate(values)} layout="vertical" className="mt-4">
+          <Form.Item name="name" label={<span className="text-[13px] font-medium text-[#1d1d1f]">名称</span>} rules={[{ required: true }]}>
+            <Input className="input-apple" />
           </Form.Item>
-          <div className="flex gap-4">
-            <Form.Item name="platform" label="所属平台" rules={[{ required: true }]} className="flex-1">
-              <Input placeholder="例如：淘宝、京东、抖音" />
-            </Form.Item>
-            <Form.Item name="category" label="分类" className="flex-1">
-              <Input placeholder="例如：电商大促、会员体系" />
-            </Form.Item>
-          </div>
-          <Form.Item name="description" label="描述/分析">
-            <TextArea rows={3} placeholder="描述页面结构、设计亮点、可借鉴之处..." />
+          <Form.Item name="platform" label={<span className="text-[13px] font-medium text-[#1d1d1f]">平台</span>} rules={[{ required: true }]}>
+            <Input placeholder="例如：京东、淘宝、抖音" className="input-apple" />
           </Form.Item>
-          <Form.Item name="tags" label="标签">
-            <Select mode="tags" placeholder="输入标签，回车确认" allowClear />
+          <Form.Item name="category" label={<span className="text-[13px] font-medium text-[#1d1d1f]">分类</span>}>
+            <Input placeholder="例如：大促、会员、内容电商" className="input-apple" />
           </Form.Item>
-          <Form.Item label="截图">
-            <div className="space-y-2">
-              <Form.Item name="imageUrl" noStyle>
-                <Input placeholder="或粘贴图片 URL" />
-              </Form.Item>
-              <Form.Item name="image" noStyle valuePropName="fileList" getValueFromEvent={(e) => e?.fileList}>
-                <Upload listType="picture" beforeUpload={() => false} maxCount={1} accept="image/*">
-                  <Button icon={<UploadOutlined />}>上传本地截图</Button>
-                </Upload>
-              </Form.Item>
-            </div>
+          <Form.Item name="description" label={<span className="text-[13px] font-medium text-[#1d1d1f]">描述</span>}>
+            <Input.TextArea rows={3} className="!rounded-xl !bg-[#f5f5f7] !border-transparent focus:!border-[#4c1d95]/30 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.06)] transition-all" />
+          </Form.Item>
+          <Form.Item name="imageUrl" label={<span className="text-[13px] font-medium text-[#1d1d1f]">截图 URL</span>}>
+            <Input className="input-apple" />
+          </Form.Item>
+          <Form.Item name="sourceUrl" label={<span className="text-[13px] font-medium text-[#1d1d1f]">来源链接</span>}>
+            <Input className="input-apple" />
+          </Form.Item>
+          <Form.Item name="tags" label={<span className="text-[13px] font-medium text-[#1d1d1f]">标签</span>}>
+            <Input placeholder="用逗号分隔" className="input-apple" />
           </Form.Item>
         </Form>
       </Modal>
-
-      {/* 图片预览 */}
-      <Image
-        style={{ display: 'none' }}
-        preview={{
-          visible: !!previewImage,
-          src: previewImage || '',
-          onVisibleChange: (visible) => { if (!visible) setPreviewImage(null); },
-        }}
-      />
     </div>
   );
 };

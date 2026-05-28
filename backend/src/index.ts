@@ -1,56 +1,8 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
-import path from 'path';
 import net from 'net';
 import fs from 'fs';
+import path from 'path';
 import { config } from './config';
-import { authRouter } from './routes/auth';
-import { requirementRouter } from './routes/requirements';
-import { chatRouter } from './routes/chat';
-import { userRouter } from './routes/users';
-import { dashboardRouter } from './routes/dashboard';
-import { competitorRouter } from './routes/competitors';
-import { assetRouter } from './routes/assets';
-
-const app = express();
-
-// Security middleware
-app.use(helmet());
-app.use(cors({ origin: config.cors.origin }));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
-
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-});
-app.use(limiter);
-
-// Health check
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-
-// API routes
-app.use('/api/auth', authRouter);
-app.use('/api/requirements', requirementRouter);
-app.use('/api/chat', chatRouter);
-app.use('/api/users', userRouter);
-app.use('/api/dashboard', dashboardRouter);
-app.use('/api/competitors', competitorRouter);
-app.use('/api/assets', assetRouter);
-
-// 静态文件服务：上传的图片
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
-
-// Error handler
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error(err.stack);
-  res.status(500).json({ success: false, error: 'Internal server error' });
-});
+import { app } from './app';
 
 // 检测端口是否可用
 function findAvailablePort(startPort: number, maxPort: number = startPort + 20): Promise<number> {

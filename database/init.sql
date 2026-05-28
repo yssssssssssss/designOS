@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS requirements (
     clarification_data JSONB DEFAULT '{}',
     analysis_document JSONB DEFAULT '{}',
     full_cycle_document JSONB DEFAULT '{}',
+    tags TEXT[] DEFAULT '{}',
 
     -- 设计交付物
     design_preview_url VARCHAR(255),
@@ -137,7 +138,10 @@ CREATE TABLE IF NOT EXISTS design_assets (
     file_url VARCHAR(255),
     thumbnail_url VARCHAR(255),
     metadata JSONB DEFAULT '{}',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_by UUID REFERENCES users(id),
+    status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 竞品信息Mock数据表
@@ -150,7 +154,10 @@ CREATE TABLE IF NOT EXISTS competitor_references (
     description TEXT,
     tags TEXT[] DEFAULT '{}',
     metadata JSONB DEFAULT '{}',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_by UUID REFERENCES users(id),
+    status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 索引
@@ -158,12 +165,17 @@ CREATE INDEX IF NOT EXISTS idx_requirements_status ON requirements(status);
 CREATE INDEX IF NOT EXISTS idx_requirements_requester ON requirements(requester_id);
 CREATE INDEX IF NOT EXISTS idx_requirements_designer ON requirements(designer_id);
 CREATE INDEX IF NOT EXISTS idx_requirements_leader ON requirements(design_leader_id);
+CREATE INDEX IF NOT EXISTS idx_requirements_tags ON requirements USING GIN(tags);
 CREATE INDEX IF NOT EXISTS idx_changes_requirement ON requirement_changes(requirement_id);
 CREATE INDEX IF NOT EXISTS idx_chat_session_req ON chat_sessions(requirement_id);
 CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id);
 CREATE INDEX IF NOT EXISTS idx_logs_requirement ON activity_logs(requirement_id);
 CREATE INDEX IF NOT EXISTS idx_comments_requirement ON comments(requirement_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_assets_status ON design_assets(status);
+CREATE INDEX IF NOT EXISTS idx_assets_tags ON design_assets USING GIN(tags);
+CREATE INDEX IF NOT EXISTS idx_competitors_status ON competitor_references(status);
+CREATE INDEX IF NOT EXISTS idx_competitors_tags ON competitor_references USING GIN(tags);
 
 -- 更新时间触发器
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -184,4 +196,10 @@ CREATE TRIGGER update_chat_sessions_updated_at BEFORE UPDATE ON chat_sessions
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 CREATE TRIGGER update_comments_updated_at BEFORE UPDATE ON comments
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_design_assets_updated_at BEFORE UPDATE ON design_assets
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_competitor_references_updated_at BEFORE UPDATE ON competitor_references
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

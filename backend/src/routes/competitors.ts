@@ -1,12 +1,28 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
+import { z } from 'zod';
 import { query } from '../utils/db';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import { v4 as uuidv4 } from 'uuid';
+import { normalizeOptionalText, normalizeTags } from '../services/requirementWorkflow';
+import { optionalTextSchema, tagsInputSchema, validateInput } from '../utils/validation';
 
 const router = Router();
 router.use(authenticateToken);
+
+const competitorCreateSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  platform: z.string().trim().min(1).max(120),
+  category: optionalTextSchema(120),
+  description: optionalTextSchema(5000),
+  tags: tagsInputSchema,
+  imageUrl: optionalTextSchema(2000),
+  sourceUrl: optionalTextSchema(2000),
+  url: optionalTextSchema(2000),
+});
+
+const competitorUpdateSchema = competitorCreateSchema.partial();
 
 // Multer 配置：上传竞品截图
 const storage = multer.diskStorage({
@@ -109,20 +125,20 @@ router.get('/:id', async (req, res) => {
 // 创建（支持文件上传 + URL）
 router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.single('image'), async (req, res) => {
   try {
-    const { name, platform, category, description, tags, imageUrl } = req.body;
+    const parsed = validateInput(competitorCreateSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
+    const { name, platform, category, description, tags, imageUrl, sourceUrl, url } = parsed;
     const user = req.user!;
 
-    if (!name || !platform) {
-      return res.status(400).json({ success: false, error: 'Name and platform are required' });
-    }
-
-    const image_url = req.file ? `/uploads/${req.file.filename}` : (imageUrl || null);
-    const tagArray = tags ? (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()) : tags) : [];
+    const image_url = req.file ? `/uploads/${req.file.filename}` : normalizeOptionalText(imageUrl);
+    const tagArray = normalizeTags(tags);
+    const metadata = { sourceUrl: normalizeOptionalText(sourceUrl || url) };
 
     const result = await query(
-      `INSERT INTO competitor_references (name, platform, category, description, image_url, tags, created_by, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active') RETURNING *`,
-      [name, platform, category || null, description || null, image_url, tagArray, user.userId]
+      `INSERT INTO competitor_references (name, platform, category, description, image_url, tags, metadata, created_by, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active') RETURNING *`,
+      [name, platform, category || null, description || null, image_url, tagArray, metadata, user.userId]
     );
 
     res.status(201).json({ success: true, data: result.rows[0] });
@@ -136,11 +152,14 @@ router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.singl
 router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), upload.single('image'), async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, platform, category, description, tags, imageUrl } = req.body;
+    const parsed = validateInput(competitorUpdateSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
+    const { name, platform, category, description, tags, imageUrl } = parsed;
     const user = req.user!;
 
     const image_url = req.file ? `/uploads/${req.file.filename}` : (imageUrl !== undefined ? imageUrl : undefined);
-    const tagArray = tags ? (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()) : tags) : undefined;
+    const tagArray = tags !== undefined ? normalizeTags(tags) : undefined;
 
     const sets: string[] = [];
     const params: any[] = [];

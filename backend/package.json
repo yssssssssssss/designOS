@@ -8,7 +8,10 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "db:migrate": "ts-node src/scripts/migrate.ts",
-    "db:seed": "ts-node src/scripts/seed.ts"
+    "db:seed": "ts-node src/scripts/seed.ts",
+    "test": "npm run test:workflow && npm run test:api",
+    "test:workflow": "ts-node src/scripts/check-workflow.ts",
+    "test:api": "ts-node src/scripts/check-api.ts"
   },
   "dependencies": {
     "express": "^4.18.2",
@@ -34,8 +37,10 @@
     "@types/pg": "^8.10.9",
     "@types/multer": "^1.4.11",
     "@types/node": "^20.10.4",
+    "@types/supertest": "^7.2.0",
     "typescript": "^5.3.3",
     "ts-node": "^10.9.2",
-    "ts-node-dev": "^2.0.0"
+    "ts-node-dev": "^2.0.0",
+    "supertest": "^7.2.2"
   }
 }

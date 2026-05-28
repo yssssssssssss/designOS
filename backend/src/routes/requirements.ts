@@ -1,12 +1,140 @@
-import { Router } from 'express';
+import { Response, Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import { query, transaction } from '../utils/db';
-import { authenticateToken, requireRole } from '../middleware/auth';
+import { z } from 'zod';
+import { query } from '../utils/db';
+import { authenticateToken } from '../middleware/auth';
 import { aiService } from '../services/ai';
-import { RequirementStatus } from '../types';
+import {
+  addRequirementChange,
+  addRequirementComment,
+  assignRequirement,
+  createRequirement,
+  generateRequirementAnalysis,
+  generateRequirementFullCycleDocument,
+  mergeRequirementChange,
+  saveRequirementClarification,
+  submitRequirementDesign,
+  updateRequirementStatus,
+} from '../services/requirementService';
+import { getRequirementForAccess } from '../utils/access';
+import { isHttpError } from '../utils/httpError';
+import {
+  optionalTextSchema,
+  optionalUuidSchema,
+  tagsInputSchema,
+  uuidSchema,
+  validateInput,
+} from '../utils/validation';
 
 const router = Router();
 router.use(authenticateToken);
+
+function sendRouteError(res: Response, err: unknown, fallback: string) {
+  if (isHttpError(err)) {
+    return res.status(err.status).json({ success: false, error: err.message });
+  }
+  console.error(fallback, err);
+  return res.status(500).json({ success: false, error: fallback });
+}
+
+const requirementStatusSchema = z.enum([
+  'draft',
+  'clarifying',
+  'clarified',
+  'pending_review',
+  'review_rejected',
+  'full_doc_ready',
+  'designing',
+  'design_review',
+  'design_rejected',
+  'pending_acceptance',
+  'completed',
+  'cancelled',
+]);
+
+const prioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+
+const createRequirementSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: optionalTextSchema(10000),
+  priority: prioritySchema.default('medium'),
+  deadline: optionalTextSchema(64),
+  designLeaderId: optionalUuidSchema,
+  designerId: optionalUuidSchema,
+  tags: tagsInputSchema,
+  analysisReport: optionalTextSchema(50000),
+  fullCycleDoc: optionalTextSchema(50000),
+});
+
+const statusUpdateSchema = z.object({
+  status: requirementStatusSchema,
+  reason: optionalTextSchema(1000),
+});
+
+const designSubmitSchema = z.object({
+  designPreviewUrl: optionalTextSchema(2000),
+  designLink: optionalTextSchema(2000),
+}).refine((data) => data.designPreviewUrl || data.designLink, {
+  message: 'designPreviewUrl or designLink is required',
+});
+
+const clarificationSchema = z.object({
+  clarification_data: z.record(z.unknown()).optional(),
+  clarificationData: z.record(z.unknown()).optional(),
+}).refine((data) => data.clarification_data || data.clarificationData, {
+  message: 'clarification_data is required',
+});
+
+const changeRequestSchema = z.object({
+  changeType: z.enum(['scope', 'design', 'deadline', 'priority', 'other']),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().min(1).max(5000),
+});
+
+const commentSchema = z.object({
+  content: z.string().trim().min(1).max(5000),
+  parentId: optionalUuidSchema,
+  annotationData: z.record(z.unknown()).optional(),
+});
+
+const clarifySessionSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().min(1).max(10000),
+  existingClarification: z.record(z.unknown()).default({}),
+});
+
+const clarifyReportSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: optionalTextSchema(10000),
+  answers: z.array(z.object({
+    checklistId: z.string().trim().min(1),
+    answer: z.string().trim().min(1).max(5000),
+  })).min(1),
+});
+
+const assignSchema = z.object({
+  designLeaderId: optionalUuidSchema,
+  designerId: optionalUuidSchema,
+}).refine((data) => data.designLeaderId || data.designerId, {
+  message: 'designLeaderId or designerId is required',
+});
+
+async function ensureRequirementAccess(
+  id: string,
+  res: Response,
+  user: NonNullable<Express.Request['user']>
+) {
+  const parsedId = validateInput(uuidSchema.safeParse(id), res);
+  if (!parsedId || !user) return null;
+
+  const access = await getRequirementForAccess(parsedId, user);
+  if (!access.allowed) {
+    res.status(access.status).json({ success: false, error: access.error });
+    return null;
+  }
+
+  return parsedId;
+}
 
 // List requirements with filters
 router.get('/', async (req, res) => {
@@ -68,6 +196,9 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
     const result = await query(`
       SELECT r.*,
         req.display_name as requester_name,
@@ -78,7 +209,7 @@ router.get('/:id', async (req, res) => {
       LEFT JOIN users dl ON r.design_leader_id = dl.id
       LEFT JOIN users d ON r.designer_id = d.id
       WHERE r.id = $1
-    `, [id]);
+    `, [parsedId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ success: false, error: 'Requirement not found' });
@@ -87,19 +218,19 @@ router.get('/:id', async (req, res) => {
     // Get changes
     const changes = await query(
       'SELECT * FROM requirement_changes WHERE requirement_id = $1 ORDER BY created_at DESC',
-      [id]
+      [parsedId]
     );
 
     // Get comments
     const comments = await query(
       'SELECT c.*, u.display_name as author_name FROM comments c JOIN users u ON c.author_id = u.id WHERE c.requirement_id = $1 ORDER BY c.created_at DESC',
-      [id]
+      [parsedId]
     );
 
     // Get activity logs
     const logs = await query(
       'SELECT l.*, u.display_name as actor_name FROM activity_logs l JOIN users u ON l.actor_id = u.id WHERE l.requirement_id = $1 ORDER BY l.created_at DESC',
-      [id]
+      [parsedId]
     );
 
     res.json({
@@ -120,53 +251,14 @@ router.get('/:id', async (req, res) => {
 // Create requirement
 router.post('/', async (req, res) => {
   try {
-    const { title, description, priority = 'medium', deadline, designLeaderId, designerId, analysisReport, fullCycleDoc } = req.body;
+    const parsed = validateInput(createRequirementSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
     const user = req.user!;
-
-    if (!title) {
-      return res.status(400).json({ success: false, error: 'Title is required' });
-    }
-
-    // Auto-assign by tags if not specified
-    let finalLeaderId = designLeaderId;
-    let finalDesignerId = designerId;
-
-    if (!finalLeaderId || !finalDesignerId) {
-      const tags = req.body.tags || [];
-      if (tags.length > 0) {
-        const usersResult = await query(
-          'SELECT id, role FROM users WHERE is_active = true AND tags && $1',
-          [tags]
-        );
-        for (const u of usersResult.rows) {
-          if (u.role === 'design_leader' && !finalLeaderId) finalLeaderId = u.id;
-          if (u.role === 'designer' && !finalDesignerId) finalDesignerId = u.id;
-        }
-      }
-    }
-
-    // If analysisReport is provided, skip draft/clarifying and go straight to full_doc_ready
-    const initialStatus = analysisReport ? 'full_doc_ready' : 'draft';
-    const analysisDoc = analysisReport ? { content: analysisReport, generatedAt: new Date().toISOString() } : null;
-    const fullCycleDocument = fullCycleDoc ? { content: fullCycleDoc, generatedAt: new Date().toISOString() } : null;
-
-    const result = await query(
-      `INSERT INTO requirements (title, description, requester_id, design_leader_id, designer_id, priority, status, deadline, analysis_document, full_cycle_document)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-      [title, description, user.userId, finalLeaderId, finalDesignerId, priority, initialStatus, deadline, analysisDoc, fullCycleDocument]
-    );
-
-    // Log activity
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, new_status, details)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [result.rows[0].id, user.userId, 'create', initialStatus, { title }]
-    );
-
-    res.status(201).json({ success: true, data: result.rows[0] });
+    const requirement = await createRequirement(parsed, user);
+    res.status(201).json({ success: true, data: requirement });
   } catch (err) {
-    console.error('Create requirement error:', err);
-    res.status(500).json({ success: false, error: 'Failed to create requirement' });
+    sendRouteError(res, err, 'Failed to create requirement');
   }
 });
 
@@ -174,43 +266,17 @@ router.post('/', async (req, res) => {
 router.patch('/:id/status', async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, reason } = req.body;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
+    const parsed = validateInput(statusUpdateSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
     const user = req.user!;
-
-    const oldResult = await query('SELECT status FROM requirements WHERE id = $1', [id]);
-    if (oldResult.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Requirement not found' });
-    }
-    const oldStatus = oldResult.rows[0].status;
-
-    // Validate status transition based on role
-    const validTransitions: Record<string, string[]> = {
-      'requester': ['draft', 'clarifying', 'clarified', 'pending_acceptance', 'completed'],
-      'designer': ['pending_review', 'review_rejected', 'full_doc_ready', 'designing', 'design_review', 'design_rejected'],
-      'design_leader': ['design_review', 'design_rejected', 'pending_acceptance'],
-      'admin': ['draft', 'clarifying', 'clarified', 'pending_review', 'review_rejected', 'full_doc_ready', 'designing', 'design_review', 'design_rejected', 'pending_acceptance', 'completed', 'cancelled'],
-    };
-
-    if (!validTransitions[user.role]?.includes(status)) {
-      return res.status(403).json({ success: false, error: 'Invalid status transition for your role' });
-    }
-
-    const result = await query(
-      'UPDATE requirements SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *',
-      [status, id]
-    );
-
-    // Log activity
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, old_status, new_status, details)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, user.userId, 'status_change', oldStatus, status, { reason }]
-    );
-
-    res.json({ success: true, data: result.rows[0] });
+    const requirement = await updateRequirementStatus(parsedId, parsed, user);
+    res.json({ success: true, data: requirement });
   } catch (err) {
-    console.error('Update status error:', err);
-    res.status(500).json({ success: false, error: 'Failed to update status' });
+    sendRouteError(res, err, 'Failed to update status');
   }
 });
 
@@ -218,29 +284,37 @@ router.patch('/:id/status', async (req, res) => {
 router.patch('/:id/design', async (req, res) => {
   try {
     const { id } = req.params;
-    const { designPreviewUrl, designLink } = req.body;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
+    const parsed = validateInput(designSubmitSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
+    const user = req.user!;
+    const requirement = await submitRequirementDesign(parsedId, parsed, user);
+    res.json({ success: true, data: requirement });
+  } catch (err) {
+    sendRouteError(res, err, 'Failed to submit design');
+  }
+});
+
+// Save clarification answers collected outside chat sessions
+router.patch('/:id/clarification', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
+    const parsed = validateInput(clarificationSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
+    const clarificationData = parsed.clarification_data || parsed.clarificationData!;
     const user = req.user!;
 
-    const result = await query(
-      `UPDATE requirements SET design_preview_url = $1, design_link = $2, status = 'design_review', updated_at = CURRENT_TIMESTAMP
-       WHERE id = $3 AND designer_id = $4 RETURNING *`,
-      [designPreviewUrl, designLink, id, user.userId]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(403).json({ success: false, error: 'Not authorized or requirement not found' });
-    }
-
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, old_status, new_status, details)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, user.userId, 'submit_design', 'designing', 'design_review', { designPreviewUrl, designLink }]
-    );
-
-    res.json({ success: true, data: result.rows[0] });
+    const requirement = await saveRequirementClarification(parsedId, clarificationData, user);
+    res.json({ success: true, data: requirement });
   } catch (err) {
-    console.error('Submit design error:', err);
-    res.status(500).json({ success: false, error: 'Failed to submit design' });
+    sendRouteError(res, err, 'Failed to update clarification');
   }
 });
 
@@ -248,35 +322,15 @@ router.patch('/:id/design', async (req, res) => {
 router.post('/:id/generate-analysis', async (req, res) => {
   try {
     const { id } = req.params;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
     const user = req.user!;
 
-    const reqResult = await query('SELECT * FROM requirements WHERE id = $1', [id]);
-    if (reqResult.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Requirement not found' });
-    }
-
-    const requirement = reqResult.rows[0];
-    const clarificationData = requirement.clarification_data || {};
-
-    // Generate report using AI
-    const reportMarkdown = await aiService.generateAnalysisReport(clarificationData);
-
-    // Update requirement
-    await query(
-      `UPDATE requirements SET analysis_document = $1, status = 'clarified', updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [{ content: reportMarkdown, generatedAt: new Date().toISOString() }, id]
-    );
-
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, old_status, new_status, details)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, user.userId, 'generate_analysis', requirement.status, 'clarified', {}]
-    );
-
+    const reportMarkdown = await generateRequirementAnalysis(parsedId, user);
     res.json({ success: true, data: { report: reportMarkdown } });
   } catch (err) {
-    console.error('Generate analysis error:', err);
-    res.status(500).json({ success: false, error: 'Failed to generate analysis' });
+    sendRouteError(res, err, 'Failed to generate analysis');
   }
 });
 
@@ -284,102 +338,15 @@ router.post('/:id/generate-analysis', async (req, res) => {
 router.post('/:id/generate-full-cycle', async (req, res) => {
   try {
     const { id } = req.params;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
     const user = req.user!;
 
-    const reqResult = await query('SELECT * FROM requirements WHERE id = $1', [id]);
-    if (reqResult.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Requirement not found' });
-    }
-
-    const requirement = reqResult.rows[0];
-    const analysisDoc = requirement.analysis_document || {};
-
-    // 智能检索：基于需求 tags + title + description 匹配竞品和资产
-    const searchKeywords = new Set<string>();
-    (requirement.tags || []).forEach((t: string) => searchKeywords.add(t.toLowerCase()));
-    // 从标题和描述中提取简单关键词（空格分隔）
-    const extractWords = (text: string) => {
-      if (!text) return [];
-      return text.toLowerCase().split(/[\s,，.。;；!！?？、]+/).filter((w) => w.length >= 2);
-    };
-    extractWords(requirement.title).forEach((w) => searchKeywords.add(w));
-    extractWords(requirement.description).forEach((w) => searchKeywords.add(w));
-    const keywords = Array.from(searchKeywords);
-
-    // 如果没有关键词，兜底取最新数据
-    let competitorSql = `SELECT * FROM competitor_references WHERE status = 'active' ORDER BY created_at DESC LIMIT 5`;
-    let assetSql = `SELECT * FROM design_assets WHERE status = 'active' ORDER BY created_at DESC LIMIT 5`;
-    let compParams: any[] = [];
-    let assetParams: any[] = [];
-
-    if (keywords.length > 0) {
-      // 使用标签数组交集计算匹配度
-      const tagConditions = keywords.map((_, i) => `$${i + 1} = ANY(tags)`).join(' OR ');
-      competitorSql = `
-        SELECT *, (
-          (SELECT COUNT(*) FROM unnest(tags) AS t WHERE LOWER(t) = ANY($1::text[])) * 3 +
-          CASE WHEN LOWER(name) = ANY($1::text[]) THEN 2 ELSE 0 END +
-          CASE WHEN LOWER(platform) = ANY($1::text[]) THEN 2 ELSE 0 END +
-          CASE WHEN LOWER(description) LIKE ANY($2::text[]) THEN 1 ELSE 0 END
-        ) AS relevance_score
-        FROM competitor_references
-        WHERE status = 'active'
-        ORDER BY relevance_score DESC, created_at DESC
-        LIMIT 5
-      `;
-      assetSql = `
-        SELECT *, (
-          (SELECT COUNT(*) FROM unnest(tags) AS t WHERE LOWER(t) = ANY($1::text[])) * 3 +
-          CASE WHEN LOWER(name) = ANY($1::text[]) THEN 2 ELSE 0 END +
-          CASE WHEN LOWER(metadata->>'description') LIKE ANY($2::text[]) THEN 1 ELSE 0 END
-        ) AS relevance_score
-        FROM design_assets
-        WHERE status = 'active'
-        ORDER BY relevance_score DESC, created_at DESC
-        LIMIT 5
-      `;
-      const likePatterns = keywords.map((k) => `%${k}%`);
-      compParams = [keywords, likePatterns];
-      assetParams = [keywords, likePatterns];
-    }
-
-    const competitors = await query(competitorSql, compParams);
-    const assets = await query(assetSql, assetParams);
-
-    // 清理内部字段，只返回前端需要的数据
-    const cleanCompetitors = competitors.rows.map((r: any) => ({
-      id: r.id, name: r.name, platform: r.platform, category: r.category,
-      description: r.description, image_url: r.image_url, tags: r.tags, metadata: r.metadata,
-    }));
-    const cleanAssets = assets.rows.map((r: any) => ({
-      id: r.id, name: r.name, type: r.type, file_url: r.file_url,
-      thumbnail_url: r.thumbnail_url, tags: r.tags, metadata: r.metadata,
-    }));
-
-    const fullCycleDoc = {
-      analysisDocument: analysisDoc,
-      competitorReferences: cleanCompetitors,
-      designAssets: cleanAssets,
-      generatedAt: new Date().toISOString(),
-      generatedBy: user.userId,
-      searchKeywords: keywords,
-    };
-
-    await query(
-      `UPDATE requirements SET full_cycle_document = $1, status = 'full_doc_ready', updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [fullCycleDoc, id]
-    );
-
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, old_status, new_status, details)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, user.userId, 'generate_full_cycle', requirement.status, 'full_doc_ready', {}]
-    );
-
+    const fullCycleDoc = await generateRequirementFullCycleDocument(parsedId, user);
     res.json({ success: true, data: fullCycleDoc });
   } catch (err) {
-    console.error('Generate full cycle error:', err);
-    res.status(500).json({ success: false, error: 'Failed to generate full cycle document' });
+    sendRouteError(res, err, 'Failed to generate full cycle document');
   }
 });
 
@@ -387,25 +354,17 @@ router.post('/:id/generate-full-cycle', async (req, res) => {
 router.post('/:id/changes', async (req, res) => {
   try {
     const { id } = req.params;
-    const { changeType, title, description } = req.body;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
+    const parsed = validateInput(changeRequestSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
     const user = req.user!;
-
-    const result = await query(
-      `INSERT INTO requirement_changes (requirement_id, change_type, title, description, proposed_by, status)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [id, changeType, title, description, user.userId, 'pending']
-    );
-
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, details)
-       VALUES ($1, $2, $3, $4)`,
-      [id, user.userId, 'propose_change', { changeId: result.rows[0].id, changeType, title }]
-    );
-
-    res.status(201).json({ success: true, data: result.rows[0] });
+    const change = await addRequirementChange(parsedId, parsed, user);
+    res.status(201).json({ success: true, data: change });
   } catch (err) {
-    console.error('Add change error:', err);
-    res.status(500).json({ success: false, error: 'Failed to add change request' });
+    sendRouteError(res, err, 'Failed to add change request');
   }
 });
 
@@ -413,28 +372,16 @@ router.post('/:id/changes', async (req, res) => {
 router.patch('/:id/changes/:changeId/merge', async (req, res) => {
   try {
     const { id, changeId } = req.params;
-    const user = req.user!;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
 
-    const result = await query(
-      `UPDATE requirement_changes SET status = 'approved', merged_at = CURRENT_TIMESTAMP
-       WHERE id = $1 AND requirement_id = $2 RETURNING *`,
-      [changeId, id]
-    );
+    const parsedChangeId = validateInput(uuidSchema.safeParse(changeId), res);
+    if (!parsedChangeId) return;
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Change request not found' });
-    }
-
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, details)
-       VALUES ($1, $2, $3, $4)`,
-      [id, user.userId, 'merge_change', { changeId }]
-    );
-
-    res.json({ success: true, data: result.rows[0] });
+    const change = await mergeRequirementChange(parsedId, parsedChangeId, req.user!);
+    res.json({ success: true, data: change });
   } catch (err) {
-    console.error('Merge change error:', err);
-    res.status(500).json({ success: false, error: 'Failed to merge change' });
+    sendRouteError(res, err, 'Failed to merge change');
   }
 });
 
@@ -442,31 +389,28 @@ router.patch('/:id/changes/:changeId/merge', async (req, res) => {
 router.post('/:id/comments', async (req, res) => {
   try {
     const { id } = req.params;
-    const { content, parentId, annotationData } = req.body;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
+    const parsed = validateInput(commentSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
     const user = req.user!;
-
-    const result = await query(
-      `INSERT INTO comments (requirement_id, author_id, parent_id, content, annotation_data)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [id, user.userId, parentId, content, annotationData]
-    );
-
-    res.status(201).json({ success: true, data: result.rows[0] });
+    const comment = await addRequirementComment(parsedId, parsed, user);
+    res.status(201).json({ success: true, data: comment });
   } catch (err) {
-    console.error('Add comment error:', err);
-    res.status(500).json({ success: false, error: 'Failed to add comment' });
+    sendRouteError(res, err, 'Failed to add comment');
   }
 });
 
 // Create clarify session - AI analyzes requirement against checklist.md
 router.post('/clarify-session', async (req, res) => {
   try {
-    const { title, description, existingClarification = {} } = req.body;
-    const user = req.user!;
+    const parsed = validateInput(clarifySessionSchema.safeParse(req.body), res);
+    if (!parsed) return;
 
-    if (!title || !description) {
-      return res.status(400).json({ success: false, error: 'Title and description are required' });
-    }
+    const { title, description, existingClarification } = parsed;
+    const user = req.user!;
 
     // AI 对照 checklist.md 分析需求完整度，找出缺失项
     const result = await aiService.analyzeRequirement(title, description, existingClarification);
@@ -491,12 +435,11 @@ router.post('/clarify-session', async (req, res) => {
 // Generate report from clarify session answers
 router.post('/clarify-session/generate-report', async (req, res) => {
   try {
-    const { title, description, answers } = req.body;
-    const user = req.user!;
+    const parsed = validateInput(clarifyReportSchema.safeParse(req.body), res);
+    if (!parsed) return;
 
-    if (!title || !answers || !Array.isArray(answers)) {
-      return res.status(400).json({ success: false, error: 'Title and answers are required' });
-    }
+    const { title, description, answers } = parsed;
+    const user = req.user!;
 
     const clarificationData = {
       title,
@@ -526,56 +469,17 @@ router.post('/clarify-session/generate-report', async (req, res) => {
 router.patch('/:id/assign', async (req, res) => {
   try {
     const { id } = req.params;
-    const { designLeaderId, designerId } = req.body;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
+    const parsed = validateInput(assignSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
     const user = req.user!;
-
-    // Verify requirement exists
-    const reqResult = await query('SELECT status, requester_id FROM requirements WHERE id = $1', [id]);
-    if (reqResult.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Requirement not found' });
-    }
-
-    const requirement = reqResult.rows[0];
-
-    // Permission check:
-    // - design_leader and admin can assign any requirement
-    // - requester can only assign their own requirement
-    if (user.role !== 'design_leader' && user.role !== 'admin') {
-      if (user.role !== 'requester' || requirement.requester_id !== user.userId) {
-        return res.status(403).json({ success: false, error: 'Only Design Leader, Admin, or the requester themselves can assign designers' });
-      }
-    }
-
-    const oldStatus = requirement.status;
-
-    // Validate that at least one assignee is provided
-    if (!designLeaderId && !designerId) {
-      return res.status(400).json({ success: false, error: 'At least one of designLeaderId or designerId is required' });
-    }
-
-    // Update requirement with assignees and transition to designing status
-    const result = await query(
-      `UPDATE requirements 
-       SET design_leader_id = COALESCE($1, design_leader_id), 
-           designer_id = COALESCE($2, designer_id), 
-           status = 'designing', 
-           updated_at = CURRENT_TIMESTAMP 
-       WHERE id = $3 
-       RETURNING *`,
-      [designLeaderId, designerId, id]
-    );
-
-    // Log activity
-    await query(
-      `INSERT INTO activity_logs (requirement_id, actor_id, action, old_status, new_status, details)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, user.userId, 'assign_designers', oldStatus, 'designing', { designLeaderId, designerId }]
-    );
-
-    res.json({ success: true, data: result.rows[0] });
+    const requirement = await assignRequirement(parsedId, parsed, user);
+    res.json({ success: true, data: requirement });
   } catch (err) {
-    console.error('Assign designers error:', err);
-    res.status(500).json({ success: false, error: 'Failed to assign designers' });
+    sendRouteError(res, err, 'Failed to assign designers');
   }
 });
 

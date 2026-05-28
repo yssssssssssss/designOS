@@ -1,296 +1,129 @@
 import React, { useState } from 'react';
-import {
-  Card, Button, Input, Tag, Modal, Form, Select, Upload, message,
-  Empty, Pagination, Spin, Popconfirm, Image,
-} from 'antd';
-import {
-  PlusOutlined, SearchOutlined, EditOutlined, DeleteOutlined,
-  UploadOutlined, EyeOutlined, FileImageOutlined,
-} from '@ant-design/icons';
+import { Button, Input, Modal, Form, Select, message } from 'antd';
+import { PlusOutlined, SearchOutlined, FileImageOutlined, FileOutlined, DeleteOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../utils/api';
-import { useAuthStore } from '../store/auth';
-
-const { TextArea } = Input;
-
-interface DesignAsset {
-  id: string;
-  name: string;
-  type: 'component' | 'template' | 'icon' | 'illustration' | 'mockup';
-  file_url: string;
-  thumbnail_url: string;
-  tags: string[];
-  metadata: { description?: string; author?: string; version?: string };
-  created_by_name: string;
-  created_at: string;
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  component: '组件', template: '模板', icon: '图标', illustration: '插画', mockup: '原型',
-};
-
-const TYPE_COLORS: Record<string, string> = {
-  component: 'blue', template: 'orange', icon: 'green', illustration: 'purple', mockup: 'default',
-};
 
 const DesignAssetLibrary: React.FC = () => {
-  const { isAdmin, isDesignLeader } = useAuthStore();
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const [filterType, setFilterType] = useState<string | undefined>();
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [form] = Form.useForm();
-  const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
-  const canManage = isAdmin() || isDesignLeader();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['assets', search, page, filterType],
-    queryFn: async () => {
-      const params: any = { page, limit: 12 };
-      if (search) params.q = search;
-      if (filterType) params.type = filterType;
-      const res = await api.get('/assets', { params });
-      return res.data;
-    },
+  const { data: assets } = useQuery({
+    queryKey: ['assets'],
+    queryFn: async () => { const res = await api.get('/assets'); return res.data.data; },
   });
 
   const createMutation = useMutation({
-    mutationFn: (formData: FormData) => api.post('/assets', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
-    onSuccess: () => {
-      message.success('创建成功');
-      setModalOpen(false);
-      form.resetFields();
-      queryClient.invalidateQueries({ queryKey: ['assets'] });
-    },
-    onError: (err: any) => message.error(err.response?.data?.error || '创建失败'),
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, formData }: { id: string; formData: FormData }) =>
-      api.patch(`/assets/${id}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
-    onSuccess: () => {
-      message.success('更新成功');
-      setModalOpen(false);
-      setEditingId(null);
-      form.resetFields();
-      queryClient.invalidateQueries({ queryKey: ['assets'] });
-    },
-    onError: (err: any) => message.error(err.response?.data?.error || '更新失败'),
+    mutationFn: (data: any) => api.post('/assets', data),
+    onSuccess: () => { message.success('资产添加成功'); setIsModalOpen(false); form.resetFields(); queryClient.invalidateQueries({ queryKey: ['assets'] }); },
+    onError: (err: any) => { message.error(err.response?.data?.error || '添加失败'); },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/assets/${id}`),
-    onSuccess: () => {
-      message.success('已删除');
-      queryClient.invalidateQueries({ queryKey: ['assets'] });
-    },
+    onSuccess: () => { message.success('已删除'); queryClient.invalidateQueries({ queryKey: ['assets'] }); },
   });
 
-  const handleSubmit = (values: any) => {
-    const formData = new FormData();
-    formData.append('name', values.name);
-    formData.append('type', values.type);
-    if (values.tags) formData.append('tags', values.tags.join(','));
-    if (values.fileUrl) formData.append('fileUrl', values.fileUrl);
-    if (values.description) formData.append('description', values.description);
-    if (values.author) formData.append('author', values.author);
-    if (values.version) formData.append('version', values.version);
-    if (values.thumbnail?.fileList?.[0]?.originFileObj) {
-      formData.append('thumbnail', values.thumbnail.fileList[0].originFileObj);
-    }
+  const filtered = (assets || []).filter((a: any) =>
+    a.name?.toLowerCase().includes(search.toLowerCase()) ||
+    a.tags?.some((t: string) => t.toLowerCase().includes(search.toLowerCase()))
+  );
 
-    if (editingId) {
-      updateMutation.mutate({ id: editingId, formData });
-    } else {
-      createMutation.mutate(formData);
-    }
+  const getIcon = (type: string) => {
+    if (type?.startsWith('image/')) return <FileImageOutlined className="text-xl text-[#4c1d95]" />;
+    return <FileOutlined className="text-xl text-[#007aff]" />;
   };
-
-  const openCreate = () => {
-    setEditingId(null);
-    form.resetFields();
-    setModalOpen(true);
-  };
-
-  const openEdit = (item: DesignAsset) => {
-    setEditingId(item.id);
-    form.setFieldsValue({
-      name: item.name,
-      type: item.type,
-      tags: item.tags,
-      fileUrl: item.file_url,
-      description: item.metadata?.description,
-      author: item.metadata?.author,
-      version: item.metadata?.version,
-    });
-    setModalOpen(true);
-  };
-
-  const assets: DesignAsset[] = data?.data || [];
-  const meta = data?.meta || { total: 0, totalPages: 0 };
-  const filters = data?.filters || { types: [], tags: [] };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold m-0">设计资产库</h2>
-        {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            新增资产
-          </Button>
-        )}
+    <div className="animate-fade-in">
+      <div className="flex justify-between items-center mb-5">
+        <div>
+          <h2 className="text-[22px] font-semibold text-[#1d1d1f]">设计资产库</h2>
+          <p className="text-[13px] text-[#6e6e73] mt-0.5">管理设计资源与素材</p>
+        </div>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsModalOpen(true)}
+          className="!rounded-full !h-9 !px-5 !bg-[#1d1d1f] !border-0 !font-medium !text-[13px] hover:!bg-[#333336] transition-all duration-200">添加资产</Button>
       </div>
 
-      {/* 筛选栏 */}
-      <div className="flex flex-wrap gap-3 mb-6">
-        <Input
-          placeholder="搜索名称、描述..."
-          prefix={<SearchOutlined />}
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          className="w-64"
-          allowClear
-        />
-        <Select
-          placeholder="筛选类型"
-          allowClear
-          className="w-40"
-          value={filterType}
-          onChange={(v) => { setFilterType(v); setPage(1); }}
-          options={filters.types?.map((t: string) => ({ value: t, label: TYPE_LABELS[t] || t }))}
-        />
+      <div className="bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card p-4 mb-5">
+        <Input placeholder="搜索资产名称或标签..." prefix={<SearchOutlined className="text-[#aeaeb2]" />}
+          value={search} onChange={(e) => setSearch(e.target.value)}
+          className="!rounded-full !h-10 !bg-[#f5f5f7] !border-transparent !text-[13px] focus:!border-[#4c1d95]/25 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.05)] transition-all" />
       </div>
 
-      {/* 列表 */}
-      {isLoading ? (
-        <div className="text-center py-20"><Spin size="large" /></div>
-      ) : assets.length === 0 ? (
-        <Empty description="暂无设计资产" className="py-20" />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {assets.map((item) => (
-              <Card
-                key={item.id}
-                size="small"
-                className="hover:shadow-md transition-shadow"
-                cover={item.thumbnail_url ? (
-                  <div className="h-40 bg-gray-100 overflow-hidden relative group cursor-pointer" onClick={() => setPreviewImage(item.thumbnail_url)}>
-                    <img
-                      src={item.thumbnail_url.startsWith('http') ? item.thumbnail_url : `${import.meta.env.VITE_API_BASE_URL || ''}${item.thumbnail_url}`}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                      onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400x200?text=No+Image'; }}
-                    />
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                      <EyeOutlined className="text-white text-2xl" />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="h-40 bg-gray-100 flex items-center justify-center text-gray-400">
-                    <FileImageOutlined className="text-3xl" />
-                  </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        {filtered.map((item: any) => (
+          <div key={item.id}
+            className="group bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card hover:shadow-card-hover transition-all duration-300 overflow-hidden">
+            {item.thumbnail_url ? (
+              <div className="h-32 overflow-hidden bg-[#f5f5f7] relative">
+                <img src={item.thumbnail_url} alt={item.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors" />
+              </div>
+            ) : (
+              <div className="h-32 bg-[#f5f5f7] flex items-center justify-center">{getIcon(item.type)}</div>
+            )}
+            <div className="p-3">
+              <h3 className="font-medium text-[#1d1d1f] text-[13px] truncate mb-0.5">{item.name}</h3>
+              <p className="text-[11px] text-[#aeaeb2] mb-2">
+                {item.type}{item.metadata?.description ? ` · ${item.metadata.description}` : ''}
+              </p>
+              <div className="flex flex-wrap gap-1 mb-2">
+                {item.tags?.map((tag: string) => (
+                  <span key={tag} className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-[#f5f5f7] text-[#6e6e73]">{tag}</span>
+                ))}
+              </div>
+              <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                {item.file_url && (
+                  <Button size="small" icon={<DownloadOutlined />} href={item.file_url} target="_blank"
+                    className="!rounded-full !h-6 !px-2.5 !text-[11px] !border-[#4c1d95] !text-[#4c1d95] hover:!bg-[#4c1d95] hover:!text-white">下载</Button>
                 )}
-                actions={canManage ? [
-                  <Button type="link" icon={<EditOutlined />} onClick={() => openEdit(item)}>编辑</Button>,
-                  <Popconfirm title="确认删除？" onConfirm={() => deleteMutation.mutate(item.id)}>
-                    <Button type="link" danger icon={<DeleteOutlined />}>删除</Button>
-                  </Popconfirm>,
-                ] : undefined}
-              >
-                <div className="font-medium text-base mb-1">{item.name}</div>
-                <div className="flex gap-2 mb-2">
-                  <Tag color={TYPE_COLORS[item.type] || 'default'}>{TYPE_LABELS[item.type] || item.type}</Tag>
-                  {item.metadata?.version && <span className="text-xs text-gray-400">v{item.metadata.version}</span>}
-                </div>
-                {item.metadata?.description && (
-                  <p className="text-xs text-gray-500 line-clamp-2 mb-2">{item.metadata.description}</p>
-                )}
-                <div className="flex flex-wrap gap-1 mb-2">
-                  {item.tags?.map((tag) => (
-                    <Tag key={tag} className="text-xs">{tag}</Tag>
-                  ))}
-                </div>
-                <div className="text-xs text-gray-400">
-                  作者：{item.metadata?.author || item.created_by_name || '未知'} · {new Date(item.created_at).toLocaleDateString()}
-                </div>
-              </Card>
-            ))}
+                <Button size="small" icon={<DeleteOutlined />} onClick={() => deleteMutation.mutate(item.id)}
+                  className="!rounded-full !h-6 !px-2.5 !text-[11px] !border-[rgba(0,0,0,0.08)] !text-[#aeaeb2] hover:!border-[#ff3b30] hover:!text-[#ff3b30]">删除</Button>
+              </div>
+            </div>
           </div>
-          <div className="flex justify-end mt-6">
-            <Pagination
-              current={page}
-              pageSize={12}
-              total={meta.total}
-              onChange={setPage}
-            />
-          </div>
-        </>
+        ))}
+      </div>
+
+      {filtered.length === 0 && (
+        <div className="text-center py-16 text-[#aeaeb2]">
+          <SearchOutlined className="text-3xl mb-2 opacity-20" />
+          <p className="text-[13px]">未找到匹配的资产</p>
+        </div>
       )}
 
-      {/* 新建/编辑弹窗 */}
-      <Modal
-        title={editingId ? '编辑资产' : '新增资产'}
-        open={modalOpen}
-        onCancel={() => { setModalOpen(false); setEditingId(null); form.resetFields(); }}
-        onOk={() => form.submit()}
-        confirmLoading={createMutation.isPending || updateMutation.isPending}
-        width={600}
-      >
-        <Form form={form} onFinish={handleSubmit} layout="vertical">
-          <Form.Item name="name" label="资产名称" rules={[{ required: true }]}>
-            <Input placeholder="例如：商品卡V3" />
+      <Modal title={<span className="text-[15px] font-semibold text-[#1d1d1f]">添加资产</span>}
+        open={isModalOpen} onCancel={() => setIsModalOpen(false)} onOk={() => form.submit()} confirmLoading={createMutation.isPending}>
+        <Form form={form} onFinish={(values) => createMutation.mutate(values)} layout="vertical" className="mt-4">
+          <Form.Item name="name" label={<span className="text-[13px] font-medium text-[#1d1d1f]">名称</span>} rules={[{ required: true }]}>
+            <Input className="input-apple" />
           </Form.Item>
-          <div className="flex gap-4">
-            <Form.Item name="type" label="类型" rules={[{ required: true }]} className="flex-1">
-              <Select placeholder="选择类型" options={[
+          <Form.Item name="type" label={<span className="text-[13px] font-medium text-[#1d1d1f]">类型</span>} rules={[{ required: true }]}>
+            <Select
+              options={[
                 { value: 'component', label: '组件' },
                 { value: 'template', label: '模板' },
                 { value: 'icon', label: '图标' },
                 { value: 'illustration', label: '插画' },
-                { value: 'mockup', label: '原型' },
-              ]} />
-            </Form.Item>
-            <Form.Item name="version" label="版本号" className="flex-1">
-              <Input placeholder="例如：3.2" />
-            </Form.Item>
-          </div>
-          <Form.Item name="description" label="功能描述">
-            <TextArea rows={2} placeholder="描述该资产的功能、适用场景..." />
+                { value: 'mockup', label: '样机' },
+              ]}
+              className="!rounded-xl"
+            />
           </Form.Item>
-          <Form.Item name="author" label="作者/维护者">
-            <Input placeholder="例如：设计系统团队" />
+          <Form.Item name="description" label={<span className="text-[13px] font-medium text-[#1d1d1f]">描述</span>}>
+            <Input.TextArea rows={2} className="!rounded-xl !bg-[#f5f5f7] !border-transparent focus:!border-[#4c1d95]/30 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.06)] transition-all" />
           </Form.Item>
-          <Form.Item name="tags" label="标签">
-            <Select mode="tags" placeholder="输入标签，回车确认" allowClear />
+          <Form.Item name="tags" label={<span className="text-[13px] font-medium text-[#1d1d1f]">标签</span>}>
+            <Input placeholder="用逗号分隔" className="input-apple" />
           </Form.Item>
-          <Form.Item label="缩略图/文件">
-            <div className="space-y-2">
-              <Form.Item name="fileUrl" noStyle>
-                <Input placeholder="文件链接（Figma、蓝湖等）" />
-              </Form.Item>
-              <Form.Item name="thumbnail" noStyle valuePropName="fileList" getValueFromEvent={(e) => e?.fileList}>
-                <Upload listType="picture" beforeUpload={() => false} maxCount={1} accept="image/*">
-                  <Button icon={<UploadOutlined />}>上传缩略图</Button>
-                </Upload>
-              </Form.Item>
-            </div>
+          <Form.Item name="fileUrl" label={<span className="text-[13px] font-medium text-[#1d1d1f]">文件 URL</span>}>
+            <Input className="input-apple" />
           </Form.Item>
         </Form>
       </Modal>
-
-      {/* 图片预览 */}
-      <Image
-        style={{ display: 'none' }}
-        preview={{
-          visible: !!previewImage,
-          src: previewImage || '',
-          onVisibleChange: (visible) => { if (!visible) setPreviewImage(null); },
-        }}
-      />
     </div>
   );
 };

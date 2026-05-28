@@ -1,137 +1,187 @@
-import React from 'react';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Layout, Menu, Avatar, Dropdown, Badge } from 'antd';
+import React, { useState } from 'react';
 import {
-  DashboardOutlined,
+  Layout,
+  Menu,
+  Avatar,
+  Dropdown,
+  Button,
+  Tooltip,
+} from 'antd';
+import {
+  HomeOutlined,
   FileTextOutlined,
-  AppstoreOutlined,
   MessageOutlined,
-  TeamOutlined,
-  LogoutOutlined,
   UserOutlined,
-  PlusOutlined,
+  SettingOutlined,
+  LogoutOutlined,
+  ThunderboltOutlined,
   UnorderedListOutlined,
-  ShopOutlined,
-  BoxPlotOutlined,
+  AreaChartOutlined,
+  BookOutlined,
+  ShoppingOutlined,
+  MoonOutlined,
+  SunOutlined,
 } from '@ant-design/icons';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/auth';
+import { useThemeStore } from '../store/theme';
 
-const { Header, Sider, Content } = Layout;
+const { Sider, Content, Header } = Layout;
+
+const menuItems = [
+  { key: '/dashboard', icon: <HomeOutlined />, label: '仪表盘', roles: ['admin'] },
+  { key: '/requirements', icon: <FileTextOutlined />, label: '需求管理', roles: ['admin', 'design_leader', 'designer'] },
+  { key: '/my-requirements', icon: <FileTextOutlined />, label: '我的需求', roles: ['requester'] },
+  { key: '/submit-requirement', icon: <ThunderboltOutlined />, label: '提交新需求', roles: ['requester', 'admin'] },
+  { key: '/kanban', icon: <UnorderedListOutlined />, label: '任务看板', roles: ['designer', 'design_leader', 'admin'] },
+  { key: '/chat', icon: <MessageOutlined />, label: 'AI 对话', roles: ['requester', 'designer', 'design_leader', 'admin'] },
+  { key: '/competitors', icon: <AreaChartOutlined />, label: '竞品库', roles: ['designer', 'design_leader', 'admin'] },
+  { key: '/assets', icon: <ShoppingOutlined />, label: '资产库', roles: ['designer', 'design_leader', 'admin'] },
+  { key: '/users', icon: <UserOutlined />, label: '用户管理', roles: ['admin'] },
+];
 
 const AppLayout: React.FC = () => {
-  const navigate = useNavigate();
   const location = useLocation();
-  const { user, clearAuth, isRequester, isAdmin, isDesignLeader } = useAuthStore();
+  const navigate = useNavigate();
+  const { user, logout } = useAuthStore();
+  const { mode, toggleMode } = useThemeStore();
+  const [collapsed, setCollapsed] = useState(false);
+  const isDark = mode === 'dark';
 
-  const getMenuItems = () => {
-    if (isRequester()) {
-      return [
-        { key: '/my-requirements', icon: <UnorderedListOutlined />, label: '我的需求' },
-        { key: '/submit-requirement', icon: <PlusOutlined />, label: '提交新需求' },
-      ];
-    }
-    const items: any[] = [
-      { key: '/requirements', icon: <FileTextOutlined />, label: '需求管理' },
-      { key: '/kanban', icon: <AppstoreOutlined />, label: '看板视图' },
-      { key: '/chat', icon: <MessageOutlined />, label: 'AI助手' },
-    ];
-    // 资源库入口（所有设计师角色可见）
-    items.push({
-      key: 'resources',
-      icon: <BoxPlotOutlined />,
-      label: '资源库',
-      children: [
-        { key: '/competitors', icon: <ShopOutlined />, label: '竞品库' },
-        { key: '/assets', icon: <BoxPlotOutlined />, label: '设计资产' },
-      ],
-    });
-    if (isAdmin()) {
-      items.push({ key: '/users', icon: <TeamOutlined />, label: '用户管理' });
-      items.unshift({ key: '/dashboard', icon: <DashboardOutlined />, label: '数据概览' });
-    }
-    if (isDesignLeader()) {
-      items.unshift({ key: '/dashboard', icon: <DashboardOutlined />, label: '数据概览' });
-    }
-    return items;
-  };
-
-  const menuItems = getMenuItems();
-
-  const handleLogout = () => {
-    clearAuth();
-    navigate('/login');
-  };
+  const filteredItems = menuItems.filter(item => item.roles.includes(user?.role || ''));
 
   const userMenuItems = [
-    { key: 'profile', label: user?.displayName, disabled: true },
-    { key: 'divider', type: 'divider' as const },
-    { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', onClick: handleLogout },
+    { key: 'profile', icon: <UserOutlined />, label: '个人资料' },
+    { key: 'settings', icon: <SettingOutlined />, label: '设置' },
+    { type: 'divider' as const },
+    { key: 'logout', icon: <LogoutOutlined />, label: '退出登录', danger: true },
   ];
 
+  const handleUserMenuClick = ({ key }: { key: string }) => {
+    if (key === 'logout') {
+      logout();
+      navigate('/login');
+    }
+  };
+
   return (
-    <Layout className="min-h-screen bg-surface-secondary">
+    <Layout className="min-h-screen bg-[#f5f5f7]">
       <Sider
-        theme="light"
-        width={220}
-        className="fixed left-0 top-0 h-full z-50 shadow-lg"
-        style={{ background: '#fff' }}
+        trigger={null}
+        collapsible
+        collapsed={collapsed}
+        onCollapse={setCollapsed}
+        width={240}
+        collapsedWidth={72}
+        className="glass-sidebar !border-r !border-[rgba(0,0,0,0.04)]"
+        style={{ position: 'fixed', height: '100vh', left: 0, top: 0, zIndex: 50 }}
       >
-        {/* Logo */}
-        <div className="h-16 flex items-center px-5 border-b border-gray-100">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center mr-3">
-            <span className="text-white font-bold text-sm">D</span>
+        <div className="flex flex-col h-full">
+          {/* Logo */}
+          <div className="flex items-center h-14 px-5 border-b border-[rgba(0,0,0,0.04)]">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-[#1d1d1f] flex items-center justify-center">
+                <BookOutlined className="text-white text-sm" />
+              </div>
+              {!collapsed && (
+                <span className="text-[15px] font-semibold text-[#1d1d1f]">
+                  DesignOS
+                </span>
+              )}
+            </div>
           </div>
-          <h1 className="text-lg font-bold text-gray-800 tracking-tight">DesignOS</h1>
-        </div>
 
-        {/* Menu */}
-        <div className="py-4 px-3">
-          <p className="text-xs font-medium text-gray-400 px-3 mb-2 uppercase tracking-wider">
-            {isRequester() ? '需求方' : '工作台'}
-          </p>
-          <Menu
-            mode="inline"
-            selectedKeys={[location.pathname]}
-            items={menuItems}
-            onClick={({ key }) => navigate(key)}
-            className="border-r-0 bg-transparent"
-            style={{ borderRight: 'none' }}
-          />
-        </div>
+          {/* Navigation */}
+          <div className="flex-1 py-3 px-2.5 overflow-y-auto">
+            <Menu
+              mode="inline"
+              selectedKeys={[location.pathname]}
+              onClick={({ key }) => navigate(key)}
+              className="!bg-transparent !border-none"
+              items={filteredItems.map(item => ({
+                key: item.key,
+                icon: (
+                  <span className={`flex items-center justify-center w-7 h-7 rounded-lg transition-all duration-200 ${
+                    location.pathname === item.key
+                      ? 'text-[#4c1d95]'
+                      : 'text-[#aeaeb2]'
+                  }`}>
+                    {item.icon}
+                  </span>
+                ),
+                label: (
+                  <span className={`font-medium text-[13px] transition-colors ${
+                    location.pathname === item.key
+                      ? 'text-[#1d1d1f]'
+                      : 'text-[#6e6e73]'
+                  }`}>
+                    {item.label}
+                  </span>
+                ),
+                className: `!rounded-xl !mb-0.5 !px-2 !py-1 !h-auto !leading-none transition-all duration-200 ${
+                  location.pathname === item.key
+                    ? '!bg-[#4c1d95]/8'
+                    : 'hover:!bg-[rgba(0,0,0,0.03)]'
+                }`,
+              }))}
+            />
+          </div>
 
-        {/* Bottom info */}
-        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-100">
-          <div className="flex items-center gap-2 text-xs text-gray-400">
-            <Badge status="success" />
-            <span>系统运行正常</span>
+          {/* User Profile */}
+          <div className="px-3 py-3 border-t border-[rgba(0,0,0,0.04)]">
+            <Dropdown
+              menu={{ items: userMenuItems, onClick: handleUserMenuClick }}
+              placement="topRight"
+              arrow
+            >
+              <div className="flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[rgba(0,0,0,0.03)] transition-colors cursor-pointer">
+                <Avatar
+                  size={32}
+                  icon={<UserOutlined />}
+                  className="!bg-[#4c1d95] !text-white"
+                  style={{ fontSize: 14 }}
+                />
+                {!collapsed && (
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-medium text-[#1d1d1f] truncate leading-tight">
+                      {user?.displayName || user?.username}
+                    </div>
+                    <div className="text-[11px] text-[#aeaeb2] capitalize leading-tight">
+                      {user?.role}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Dropdown>
           </div>
         </div>
       </Sider>
 
-      <Layout style={{ marginLeft: 220 }}>
-        <Header className="bg-white flex items-center justify-between px-6 sticky top-0 z-40 border-b border-gray-100 h-14">
-          <div className="text-sm text-gray-500">
-            {/* Breadcrumb could go here */}
-          </div>
-          <Dropdown menu={{ items: userMenuItems }} placement="bottomRight">
-            <div className="flex items-center gap-3 cursor-pointer hover:bg-gray-50 px-3 py-1.5 rounded-lg transition-colors">
-              <Avatar
-                size="small"
-                icon={<UserOutlined />}
-                src={user?.avatarUrl}
-                className="bg-primary-100 text-primary"
+      <Layout style={{ marginLeft: collapsed ? 72 : 240 }} className="transition-all duration-300">
+        <Header className="glass-header !border-b !border-[rgba(0,0,0,0.04)] sticky top-0 z-40 flex items-center justify-between px-8 h-12">
+          <span className="text-[13px] font-semibold text-[#1d1d1f]">
+            {filteredItems.find(item => item.key === location.pathname)?.label || 'DesignOS'}
+          </span>
+          <div className="flex items-center gap-2">
+            <Tooltip title={isDark ? '切换浅色模式' : '切换黑暗模式'}>
+              <Button
+                type="text"
+                shape="circle"
+                aria-label={isDark ? '切换浅色模式' : '切换黑暗模式'}
+                icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+                onClick={toggleMode}
+                className="!w-8 !h-8 !min-w-8 !rounded-full !text-[var(--color-text-secondary)] hover:!text-[var(--color-accent)] hover:!bg-[var(--color-accent-soft)]"
               />
-              <div className="flex flex-col">
-                <span className="text-sm font-medium text-gray-700 leading-none">{user?.displayName}</span>
-                <span className="text-xs text-gray-400 mt-0.5">{user?.role === 'requester' ? '产品经理' : user?.role === 'design_leader' ? '设计Leader' : user?.role === 'designer' ? '设计师' : '管理员'}</span>
-              </div>
+            </Tooltip>
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#4c1d95]/8">
+              <div className="w-1.5 h-1.5 rounded-full bg-[#4c1d95] animate-pulse" />
+              <span className="text-[11px] font-medium text-[#4c1d95]">AI 就绪</span>
             </div>
-          </Dropdown>
-        </Header>
-        <Content className="p-6 min-h-[calc(100vh-56px)]">
-          <div className="max-w-6xl mx-auto">
-            <Outlet />
           </div>
+        </Header>
+
+        <Content className="p-6 min-h-[calc(100vh-48px)]">
+          <Outlet />
         </Content>
       </Layout>
     </Layout>

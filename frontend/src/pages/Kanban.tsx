@@ -1,9 +1,28 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, Tag, Badge } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { format } from 'date-fns';
 import api from '../utils/api';
+
+const statusColumns = [
+  { key: 'draft', title: '草稿', color: '#aeaeb2' },
+  { key: 'clarifying', title: 'AI澄清中', color: '#4c1d95' },
+  { key: 'clarified', title: '已澄清', color: '#34c759' },
+  { key: 'pending_review', title: '待初审', color: '#ff9f0a' },
+  { key: 'full_doc_ready', title: '文档就绪', color: '#5856d6' },
+  { key: 'designing', title: '设计中', color: '#007aff' },
+  { key: 'design_review', title: '审核中', color: '#ff9f0a' },
+  { key: 'design_rejected', title: '被退回', color: '#ff3b30' },
+  { key: 'pending_acceptance', title: '待验收', color: '#ff9f0a' },
+  { key: 'completed', title: '已完成', color: '#34c759' },
+];
+
+const priorityColors: Record<string, string> = {
+  urgent: '#ff3b30', high: '#ff9f0a', medium: '#007aff', low: '#aeaeb2',
+};
+
+const priorityLabels: Record<string, string> = {
+  urgent: '紧急', high: '高', medium: '中', low: '低',
+};
 
 const Kanban: React.FC = () => {
   const navigate = useNavigate();
@@ -16,61 +35,51 @@ const Kanban: React.FC = () => {
     },
   });
 
-  const statusColumns = [
-    { key: 'draft', title: '草稿', color: '#d9d9d9' },
-    { key: 'clarifying', title: 'AI澄清中', color: '#1677ff' },
-    { key: 'clarified', title: '已澄清', color: '#13c2c2' },
-    { key: 'pending_review', title: '待初审', color: '#faad14' },
-    { key: 'full_doc_ready', title: '文档就绪', color: '#722ed1' },
-    { key: 'designing', title: '设计中', color: '#1677ff' },
-    { key: 'design_review', title: '审核中', color: '#fa8c16' },
-    { key: 'design_rejected', title: '被退回', color: '#f5222d' },
-    { key: 'pending_acceptance', title: '待验收', color: '#eb2f96' },
-    { key: 'completed', title: '已完成', color: '#52c41a' },
-  ];
-
   const getColumnItems = (status: string) => {
     return kanbanData?.filter((item: any) => item.status === status) || [];
   };
 
-  const priorityColors: Record<string, string> = {
-    urgent: 'red', high: 'orange', medium: 'blue', low: 'default',
-  };
-
   return (
-    <div>
-      <h2 className="text-2xl font-bold mb-6">看板视图</h2>
-      <div className="flex gap-4 overflow-x-auto pb-4">
+    <div className="animate-fade-in">
+      <div className="mb-5">
+        <h2 className="text-[22px] font-semibold text-[#1d1d1f]">看板视图</h2>
+        <p className="text-[13px] text-[#6e6e73] mt-0.5">以看板形式追踪所有需求状态</p>
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-4">
         {statusColumns.map((column) => {
           const items = getColumnItems(column.key);
           return (
             <div key={column.key} className="min-w-[280px] flex-shrink-0">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: column.color }} />
-                <span className="font-medium">{column.title}</span>
-                <Badge count={items.length} showZero className="ml-auto" />
+              {/* Column Header */}
+              <div className="flex items-center gap-2 mb-2.5 px-1">
+                <div className="w-2 h-2 rounded-full" style={{ backgroundColor: column.color }} />
+                <span className="font-semibold text-[13px] text-[#1d1d1f]">{column.title}</span>
+                <span className="ml-auto text-[11px] font-medium text-[#aeaeb2] bg-[#f5f5f7] px-2 py-0.5 rounded-full">
+                  {items.length}
+                </span>
               </div>
-              <div className="space-y-2">
+              {/* Column Body */}
+              <div className="space-y-2.5">
                 {items.map((item: any) => (
-                  <Card
-                    key={item.id}
-                    size="small"
-                    className="cursor-pointer hover:shadow-md transition-shadow"
-                    onClick={() => navigate(`/requirements/${item.id}`)}
-                  >
-                    <div className="font-medium mb-2">{item.title}</div>
-                    <div className="flex items-center gap-2 text-xs text-gray-500">
-                      <Tag color={priorityColors[item.priority]}>
-                        {item.priority === 'urgent' ? '紧急' : item.priority === 'high' ? '高' : item.priority === 'medium' ? '中' : '低'}
-                      </Tag>
+                  <div key={item.id}
+                    className="bg-white rounded-xl border border-[rgba(0,0,0,0.04)] shadow-card hover:shadow-card-hover transition-all duration-300 cursor-pointer p-3.5 group"
+                    onClick={() => navigate(`/requirements/${item.id}`)}>
+                    <div className="font-medium text-[13px] text-[#1d1d1f] mb-2 line-clamp-2 leading-snug">
+                      {item.title}
+                    </div>
+                    <div className="flex items-center gap-1.5 mb-1.5">
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
+                        style={{ backgroundColor: `${priorityColors[item.priority] || '#aeaeb2'}12`, color: priorityColors[item.priority] || '#aeaeb2' }}>
+                        {priorityLabels[item.priority] || '低'}
+                      </span>
                       {item.deadline && (
-                        <span>{format(new Date(item.deadline), 'MM-dd')}</span>
+                        <span className="text-[10px] text-[#aeaeb2] font-medium">{item.deadline}</span>
                       )}
                     </div>
-                    <div className="mt-2 text-xs text-gray-400">
-                      {item.designer_name && <span>设计师: {item.designer_name}</span>}
-                    </div>
-                  </Card>
+                    {item.designer_name && (
+                      <div className="text-[11px] text-[#aeaeb2] font-medium">{item.designer_name}</div>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>

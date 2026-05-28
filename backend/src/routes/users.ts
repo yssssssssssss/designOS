@@ -1,14 +1,50 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { query } from '../utils/db';
 import { authenticateToken, requireRole } from '../middleware/auth';
+import {
+  optionalTextSchema,
+  tagsInputSchema,
+  userRoleSchema,
+  uuidSchema,
+  validateInput,
+} from '../utils/validation';
+import { normalizeTags } from '../services/requirementWorkflow';
 
 const router = Router();
 router.use(authenticateToken);
 
+const listUsersQuerySchema = z.object({
+  role: userRoleSchema.optional(),
+  search: optionalTextSchema(100),
+});
+
+const byRoleParamsSchema = z.object({
+  role: userRoleSchema,
+});
+
+const byRoleQuerySchema = z.object({
+  search: optionalTextSchema(100),
+});
+
+const updateUserSchema = z.object({
+  displayName: optionalTextSchema(100),
+  display_name: optionalTextSchema(100),
+  role: userRoleSchema.optional(),
+  tags: tagsInputSchema,
+  isActive: z.boolean().optional(),
+  is_active: z.boolean().optional(),
+}).refine((data) => Object.values(data).some((value) => value !== undefined), {
+  message: 'At least one field is required',
+});
+
 // List users (admin only)
 router.get('/', requireRole('admin'), async (req, res) => {
   try {
-    const { role, search } = req.query;
+    const parsed = validateInput(listUsersQuerySchema.safeParse(req.query), res);
+    if (!parsed) return;
+
+    const { role, search } = parsed;
     let sql = 'SELECT id, username, email, display_name, role, tags, avatar_url, is_active, created_at FROM users WHERE 1=1';
     const params: any[] = [];
     let idx = 1;
@@ -50,8 +86,14 @@ router.get('/me', async (req, res) => {
 // Get users by role (for assignment)
 router.get('/by-role/:role', async (req, res) => {
   try {
-    const { role } = req.params;
-    const { search } = req.query;
+    const parsedParams = validateInput(byRoleParamsSchema.safeParse(req.params), res);
+    if (!parsedParams) return;
+
+    const parsedQuery = validateInput(byRoleQuerySchema.safeParse(req.query), res);
+    if (!parsedQuery) return;
+
+    const { role } = parsedParams;
+    const { search } = parsedQuery;
 
     let sql = 'SELECT id, display_name, tags FROM users WHERE role = $1 AND is_active = true';
     const params: any[] = [role];
@@ -76,13 +118,26 @@ router.get('/by-role/:role', async (req, res) => {
 router.patch('/:id', requireRole('admin'), async (req, res) => {
   try {
     const { id } = req.params;
-    const { displayName, role, tags, isActive } = req.body;
+    const parsedId = validateInput(uuidSchema.safeParse(id), res);
+    if (!parsedId) return;
+
+    const parsed = validateInput(updateUserSchema.safeParse(req.body), res);
+    if (!parsed) return;
+
+    const displayName = parsed.displayName ?? parsed.display_name;
+    const isActive = parsed.isActive ?? parsed.is_active;
+
+    if (parsedId === req.user!.userId && isActive === false) {
+      return res.status(409).json({ success: false, error: 'Cannot deactivate your own account' });
+    }
+
+    const tagArray = parsed.tags !== undefined ? normalizeTags(parsed.tags) : undefined;
 
     const result = await query(
       `UPDATE users SET display_name = COALESCE($1, display_name), role = COALESCE($2, role),
        tags = COALESCE($3, tags), is_active = COALESCE($4, is_active)
        WHERE id = $5 RETURNING *`,
-      [displayName, role, tags, isActive, id]
+      [displayName, parsed.role, tagArray, isActive, parsedId]
     );
 
     if (result.rows.length === 0) {
