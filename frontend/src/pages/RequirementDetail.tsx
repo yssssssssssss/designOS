@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Button, Tag, Descriptions, Divider, Steps, Modal, Form, Select, Tabs, Empty, message } from 'antd';
+import { Button, Tag, Descriptions, Divider, Steps, Modal, Form, Select, Tabs, Empty, Popconfirm, message } from 'antd';
 import {
   ArrowLeftOutlined, PlayCircleOutlined, CheckCircleOutlined, CloseCircleOutlined,
-  RobotOutlined, FileTextOutlined, DownloadOutlined, UserAddOutlined,
+  RobotOutlined, FileTextOutlined, DownloadOutlined, UserAddOutlined, DeleteOutlined,
 } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
@@ -82,7 +82,7 @@ const DocumentPreview: React.FC<{ document: any }> = ({ document }) => (
 const RequirementDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isRequester, isDesigner, isDesignLeader, isAdmin } = useAuthStore();
+  const { user, isRequester, isDesigner, isDesignLeader, isAdmin } = useAuthStore();
   const queryClient = useQueryClient();
   const [statusModal, setStatusModal] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
@@ -117,10 +117,9 @@ const RequirementDetail: React.FC = () => {
   const startClarifyMutation = useMutation({
     mutationFn: async () => {
       if (!requirement) throw new Error('需求不存在');
-      const analyzeRes = await api.post('/requirements/clarify-session', { title: requirement.title, description: requirement.description, tags: requirement.tags || [] });
       await api.patch(`/requirements/${id}/status`, { status: 'clarifying' });
       const sessionRes = await api.post('/chat/sessions', { requirementId: id, sessionType: 'clarification', title: `澄清：${requirement.title}` });
-      return { analyze: analyzeRes.data.data, session: sessionRes.data.data };
+      return { session: sessionRes.data.data };
     },
     onSuccess: (data) => { message.success('AI澄清已启动'); queryClient.invalidateQueries({ queryKey: ['requirement', id] }); navigate(`/chat/${id}?session=${data.session.id}`); },
     onError: (err: any) => { message.error(err.response?.data?.error || '启动AI澄清失败'); },
@@ -132,6 +131,17 @@ const RequirementDetail: React.FC = () => {
     onError: (err: any) => { message.error(err.response?.data?.error || '指派失败'); },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: () => api.delete(`/requirements/${id}`),
+    onSuccess: () => {
+      message.success('需求已删除');
+      queryClient.invalidateQueries({ queryKey: ['requirements'] });
+      queryClient.invalidateQueries({ queryKey: ['my-requirements'] });
+      navigate(isRequester() ? '/my-requirements' : '/requirements');
+    },
+    onError: (err: any) => { message.error(err.response?.data?.error || '删除失败'); },
+  });
+
   const searchUsers = async (role: string, keyword: string) => {
     if (!keyword.trim()) return [];
     const res = await api.get(`/users/by-role/${role}?search=${encodeURIComponent(keyword.trim())}`);
@@ -139,6 +149,7 @@ const RequirementDetail: React.FC = () => {
   };
 
   const handleAssignSubmit = (values: any) => { assignMutation.mutate({ designLeaderId: values.designLeaderId, designerId: values.designerId }); };
+  const canDelete = () => isAdmin() || (isRequester() && requirement?.requester_id === user?.id);
 
   const getAvailableActions = (status: string) => {
     const actions = [];
@@ -276,6 +287,19 @@ const RequirementDetail: React.FC = () => {
                     setIsAssignModalOpen(true);
                   }}
                   className="!rounded-full !h-9 !px-4 !bg-[#4c1d95] !border-0 !font-medium !text-[13px] hover:!bg-[#3b0764]">指派设计师</Button>
+              )}
+              {canDelete() && (
+                <Popconfirm
+                  title="删除需求"
+                  description="删除后不可恢复，确定继续吗？"
+                  okText="删除"
+                  cancelText="取消"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => deleteMutation.mutate()}
+                >
+                  <Button danger icon={<DeleteOutlined />} loading={deleteMutation.isPending}
+                    className="!rounded-full !h-9 !px-4 !font-medium !text-[13px]">删除需求</Button>
+                </Popconfirm>
               )}
             </div>
           </div>

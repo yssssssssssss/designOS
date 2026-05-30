@@ -101,7 +101,7 @@ class AIService {
 
   async chatCompletion(
     messages: any[],
-    options?: { model?: string; temperature?: number; maxTokens?: number; provider?: string }
+    options?: { model?: string; temperature?: number; maxTokens?: number; provider?: string; timeoutMs?: number }
   ): Promise<string> {
     const provider = options?.provider || config.ai.defaultProvider;
     const client = this.getClient(provider);
@@ -117,7 +117,8 @@ class AIService {
     }
 
     console.log(`[AI ${provider}] Request model=${model}, messages=${messages.length}`);
-    const response = await client.chat.completions.create(payload);
+    const requestOptions = options?.timeoutMs ? { timeout: options.timeoutMs } : undefined;
+    const response = await client.chat.completions.create(payload, requestOptions);
     console.log(`[AI ${provider}] Response:`, response.choices[0]?.message?.content?.slice(0, 200));
 
     return response.choices[0]?.message?.content || '';
@@ -186,6 +187,14 @@ class AIService {
     }>;
     missingItems: ChecklistItem[];
   }> {
+    const fallback = () => {
+      const mock = this.getMockAnalysis();
+      const evalResult = this.evaluateChecklist(existingClarification);
+      return {
+        ...mock,
+        missingItems: evalResult.missing,
+      };
+    };
     const checklistText = this.formatChecklistPrompt();
 
     const prompt = `请分析以下电商设计需求，对照检查清单评估信息完整度，并生成需要追问的问题。
@@ -219,10 +228,16 @@ ${checklistText}
   ]
 }`;
 
-    const content = await this.chatCompletion([
-      { role: 'system', content: '你是电商设计需求分析师，擅长对照检查清单评估需求完整度并生成精准追问。请只输出JSON，不要任何额外解释。' },
-      { role: 'user', content: prompt },
-    ], { temperature: 0.3, maxTokens: 4000 });
+    let content = '';
+    try {
+      content = await this.chatCompletion([
+        { role: 'system', content: '你是电商设计需求分析师，擅长对照检查清单评估需求完整度并生成精准追问。请只输出JSON，不要任何额外解释。' },
+        { role: 'user', content: prompt },
+      ], { temperature: 0.3, maxTokens: 2000, timeoutMs: config.ai.analyzeTimeoutMs });
+    } catch (e) {
+      console.warn('AI analyzeRequirement unavailable, using local checklist fallback:', e);
+      return fallback();
+    }
 
     try {
       const jsonMatch = content.match(/\{[\s\S]*\}/);
@@ -236,12 +251,7 @@ ${checklistText}
       };
     } catch (e) {
       console.error('AI analyzeRequirement parse error:', e, 'raw:', content);
-      const mock = this.getMockAnalysis();
-      const evalResult = this.evaluateChecklist(existingClarification);
-      return {
-        ...mock,
-        missingItems: evalResult.missing,
-      };
+      return fallback();
     }
   }
 

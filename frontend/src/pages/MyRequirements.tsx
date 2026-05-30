@@ -1,11 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Empty, Spin } from 'antd';
+import { Button, Empty, Popconfirm, Spin, message } from 'antd';
 import {
-  PlusOutlined, EyeOutlined, FileTextOutlined,
+  PlusOutlined, EyeOutlined, DeleteOutlined, FileTextOutlined,
   ClockCircleOutlined, CheckCircleOutlined, RocketOutlined,
 } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../utils/api';
 
 const statusConfig: Record<string, { color: string; text: string; icon: React.ReactNode }> = {
@@ -31,6 +31,7 @@ const priorityConfig: Record<string, { color: string; bg: string; label: string 
 
 const MyRequirements: React.FC = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { data: requirements, isLoading } = useQuery({
     queryKey: ['my-requirements'],
@@ -38,6 +39,15 @@ const MyRequirements: React.FC = () => {
       const res = await api.get('/requirements?mine=true');
       return res.data.data;
     },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/requirements/${id}`),
+    onSuccess: () => {
+      message.success('需求已删除');
+      queryClient.invalidateQueries({ queryKey: ['my-requirements'] });
+    },
+    onError: (err: any) => { message.error(err.response?.data?.error || '删除失败'); },
   });
 
   const stats = React.useMemo(() => {
@@ -136,9 +146,25 @@ const MyRequirements: React.FC = () => {
                       <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: status.color }} />{status.text}</span>
                     </div>
                   </div>
-                  <Button type="primary" ghost size="small" icon={<EyeOutlined />}
-                    className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !border-[#4c1d95] !text-[#4c1d95] hover:!bg-[#4c1d95] hover:!text-white flex-shrink-0"
-                    onClick={(e) => { e.stopPropagation(); navigate(`/requirements/${req.id}`); }}>查看</Button>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <Button type="primary" ghost size="small" icon={<EyeOutlined />}
+                      className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !border-[#4c1d95] !text-[#4c1d95] hover:!bg-[#4c1d95] hover:!text-white"
+                      onClick={(e) => { e.stopPropagation(); navigate(`/requirements/${req.id}`); }}>查看</Button>
+                    <Popconfirm
+                      title="删除需求"
+                      description="删除后不可恢复，确定继续吗？"
+                      okText="删除"
+                      cancelText="取消"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={(e) => { e?.stopPropagation(); deleteMutation.mutate(req.id); }}
+                      onCancel={(e) => e?.stopPropagation()}
+                    >
+                      <Button danger size="small" icon={<DeleteOutlined />}
+                        loading={deleteMutation.isPending}
+                        className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium"
+                        onClick={(e) => e.stopPropagation()}>删除</Button>
+                    </Popconfirm>
+                  </div>
                 </div>
               </div>
             );

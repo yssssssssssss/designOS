@@ -1,5 +1,5 @@
 import { JWTPayload, RequirementStatus } from '../types';
-import { query } from '../utils/db';
+import { query, transaction } from '../utils/db';
 import { HttpError } from '../utils/httpError';
 import { aiService } from './ai';
 import {
@@ -98,13 +98,19 @@ export async function createRequirement(input: CreateRequirementInput, user: JWT
 }
 
 export async function updateRequirementStatus(id: string, input: StatusUpdateInput, user: JWTPayload) {
-  const oldResult = await query('SELECT status, analysis_document, full_cycle_document FROM requirements WHERE id = $1', [id]);
+  const oldResult = await query(
+    'SELECT id, status, analysis_document, full_cycle_document FROM requirements WHERE id = $1',
+    [id]
+  );
   if (oldResult.rows.length === 0) {
     throw new HttpError(404, 'Requirement not found');
   }
 
   const oldRequirement = oldResult.rows[0];
   const oldStatus = oldRequirement.status as RequirementStatus;
+  if (oldStatus === input.status) {
+    return oldRequirement;
+  }
 
   if (!canTransitionRequirementStatus(user.role, oldStatus, input.status)) {
     throw new HttpError(403, 'Invalid status transition');
@@ -128,6 +134,28 @@ export async function updateRequirementStatus(id: string, input: StatusUpdateInp
   );
 
   return result.rows[0];
+}
+
+export async function deleteRequirement(id: string, user: JWTPayload) {
+  const result = await query('SELECT id, title, requester_id, status FROM requirements WHERE id = $1', [id]);
+  if (result.rows.length === 0) {
+    throw new HttpError(404, 'Requirement not found');
+  }
+
+  const requirement = result.rows[0];
+  const canDelete = user.role === 'admin' || (user.role === 'requester' && requirement.requester_id === user.userId);
+  if (!canDelete) {
+    throw new HttpError(403, 'Not authorized');
+  }
+
+  return transaction(async (client) => {
+    await client.query('UPDATE notifications SET requirement_id = NULL WHERE requirement_id = $1', [id]);
+    const deleted = await client.query(
+      'DELETE FROM requirements WHERE id = $1 RETURNING id, title, status',
+      [id]
+    );
+    return deleted.rows[0];
+  });
 }
 
 export async function submitRequirementDesign(id: string, input: DesignSubmitInput, user: JWTPayload) {

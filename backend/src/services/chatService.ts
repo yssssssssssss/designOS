@@ -31,6 +31,27 @@ function buildChecklistContext(clarificationData: Record<string, unknown>) {
   return checklistContext;
 }
 
+export async function buildInitialClarificationMessage(requirementId: string | null) {
+  if (!requirementId) return '请先描述你的设计需求，我会逐步帮你澄清目标、用户、场景和约束。';
+
+  const reqResult = await query('SELECT title, description, clarification_data FROM requirements WHERE id = $1', [requirementId]);
+  const requirement = reqResult.rows[0];
+  if (!requirement) return '请先描述你的设计需求，我会逐步帮你澄清目标、用户、场景和约束。';
+
+  const analysis = await aiService.analyzeRequirement(
+    requirement.title,
+    requirement.description,
+    requirement.clarification_data || {}
+  );
+  const question = analysis.questions?.[0];
+  if (!question) return '当前信息已经比较完整。还有哪些业务目标、用户场景或设计约束需要补充？';
+
+  const options = question.options?.length
+    ? `\n\n参考选项：\n${question.options.map((option: string) => `- ${option}`).join('\n')}`
+    : '';
+  return `${question.question}${options}`;
+}
+
 export async function buildClarificationMessages(
   requirementId: string | null,
   messages: ChatCompletionMessage[]

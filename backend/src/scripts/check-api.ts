@@ -118,6 +118,58 @@ async function main() {
   assert.equal(adminRequirements.body.success, true);
   assert.equal(Array.isArray(adminRequirements.body.data), true);
 
+  const requesterRequirement = await request(app)
+    .post('/api/requirements')
+    .set('Authorization', `Bearer ${requesterToken}`)
+    .send({
+      title: 'API smoke requester delete',
+      description: 'API smoke requester delete description',
+      priority: 'medium',
+    });
+
+  assert.equal(requesterRequirement.status, 201);
+  assert.equal(requesterRequirement.body.success, true);
+
+  const deleteOwnRequirement = await request(app)
+    .delete(`/api/requirements/${requesterRequirement.body.data.id}`)
+    .set('Authorization', `Bearer ${requesterToken}`);
+
+  assert.equal(deleteOwnRequirement.status, 200);
+  assert.equal(deleteOwnRequirement.body.success, true);
+
+  const deletedOwnRequirement = await request(app)
+    .get(`/api/requirements/${requesterRequirement.body.data.id}`)
+    .set('Authorization', `Bearer ${requesterToken}`);
+
+  assert.equal(deletedOwnRequirement.status, 404);
+  assert.equal(deletedOwnRequirement.body.success, false);
+
+  const adminRequirement = await request(app)
+    .post('/api/requirements')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      title: 'API smoke admin delete',
+      description: 'API smoke admin delete description',
+      priority: 'medium',
+    });
+
+  assert.equal(adminRequirement.status, 201);
+  assert.equal(adminRequirement.body.success, true);
+
+  const deleteForeignRequirement = await request(app)
+    .delete(`/api/requirements/${adminRequirement.body.data.id}`)
+    .set('Authorization', `Bearer ${requesterToken}`);
+
+  assert.equal(deleteForeignRequirement.status, 403);
+  assert.equal(deleteForeignRequirement.body.success, false);
+
+  const deleteAsAdmin = await request(app)
+    .delete(`/api/requirements/${adminRequirement.body.data.id}`)
+    .set('Authorization', `Bearer ${token}`);
+
+  assert.equal(deleteAsAdmin.status, 200);
+  assert.equal(deleteAsAdmin.body.success, true);
+
   const foreignRequirement = adminRequirements.body.data.find(
     (requirement: any) => requirement.requester_id !== requesterLogin.body.data.user.id
   );

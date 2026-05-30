@@ -27,7 +27,7 @@ const AIChat: React.FC = () => {
     queryFn: async () => { const res = await api.get('/chat/sessions'); return res.data.data; },
   });
 
-  const { data: messages } = useQuery({
+  const { data: messages, isLoading: isMessagesLoading } = useQuery({
     queryKey: ['chat-messages', sessionId],
     queryFn: async () => { if (!sessionId) return []; const res = await api.get(`/chat/sessions/${sessionId}/messages`); return res.data.data; },
     enabled: !!sessionId,
@@ -96,11 +96,19 @@ const AIChat: React.FC = () => {
         ) : (
           <>
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {messages?.length === 0 && (
+              {isMessagesLoading && (
+                <div className="flex items-center justify-center h-full text-[#aeaeb2]">
+                  <div className="text-center">
+                    <div className="w-6 h-6 rounded-full border-2 border-[#4c1d95] border-t-transparent animate-spin mx-auto mb-3" />
+                    <p className="text-[13px]">正在加载问答...</p>
+                  </div>
+                </div>
+              )}
+              {!isMessagesLoading && messages?.length === 0 && (
                 <div className="flex items-center justify-center h-full text-[#aeaeb2]">
                   <div className="text-center">
                     <RobotOutlined className="text-3xl text-[#1d1d1f]/8 mb-2" />
-                    <p className="text-[13px]">开始与 AI 对话吧</p>
+                    <p className="text-[13px]">暂未生成问题，请发送一句需求补充开始对话</p>
                   </div>
                 </div>
               )}

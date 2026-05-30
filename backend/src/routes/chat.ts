@@ -5,6 +5,7 @@ import { authenticateToken } from '../middleware/auth';
 import { aiService } from '../services/ai';
 import {
   buildClarificationMessages,
+  buildInitialClarificationMessage,
   saveClarificationInteraction,
 } from '../services/chatService';
 import { getRequirementForAccess } from '../utils/access';
@@ -83,7 +84,17 @@ router.post('/sessions', async (req, res) => {
        VALUES ($1, $2, $3, $4) RETURNING *`,
       [requirementId, req.user!.userId, sessionType, title]
     );
-    res.status(201).json({ success: true, data: result.rows[0] });
+    const session = result.rows[0];
+
+    if (sessionType === 'clarification') {
+      const initialMessage = await buildInitialClarificationMessage(requirementId || null);
+      await query(
+        `INSERT INTO chat_messages (session_id, role, content, metadata) VALUES ($1, $2, $3, $4)`,
+        [session.id, 'assistant', initialMessage, { aiGenerated: true, initial: true }]
+      );
+    }
+
+    res.status(201).json({ success: true, data: session });
   } catch (err) {
     res.status(500).json({ success: false, error: 'Failed to create session' });
   }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Table, Button, Tag, Space, Modal, Form, Input, Select, DatePicker, message } from 'antd';
-import { PlusOutlined, EyeOutlined, UserAddOutlined } from '@ant-design/icons';
+import { Table, Button, Tag, Space, Modal, Form, Input, Select, DatePicker, Popconfirm, message } from 'antd';
+import { PlusOutlined, EyeOutlined, UserAddOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../utils/api';
 import { useAuthStore } from '../store/auth';
@@ -71,6 +71,15 @@ const Requirements: React.FC = () => {
     onError: (err: any) => { message.error(err.response?.data?.error || '指派失败'); },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/requirements/${id}`),
+    onSuccess: () => {
+      message.success('需求已删除');
+      queryClient.invalidateQueries({ queryKey: ['requirements'] });
+    },
+    onError: (err: any) => { message.error(err.response?.data?.error || '删除失败'); },
+  });
+
   const handleAssign = (record: any) => {
     setAssigningRecord(record);
     setLeaderOptions(record.design_leader_id ? [{ value: record.design_leader_id, label: record.design_leader_name }] : []);
@@ -96,6 +105,8 @@ const Requirements: React.FC = () => {
     return false;
   };
 
+  const canDelete = (record: any) => isAdmin() || (isRequester() && record.requester_id === user?.id);
+
   const columns = [
     { title: '标题', dataIndex: 'title', key: 'title', render: (t: string) => <span className="font-medium text-[#1d1d1f] text-[13px]">{t}</span> },
     { title: '状态', dataIndex: 'status', key: 'status', render: (s: string) => (
@@ -115,6 +126,19 @@ const Requirements: React.FC = () => {
         {canAssign(record) && (
           <Button type="primary" icon={<UserAddOutlined />} onClick={() => handleAssign(record)}
             className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !bg-[#1d1d1f] !border-0 hover:!bg-[#333336]">指派</Button>
+        )}
+        {canDelete(record) && (
+          <Popconfirm
+            title="删除需求"
+            description="删除后不可恢复，确定继续吗？"
+            okText="删除"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => deleteMutation.mutate(record.id)}
+          >
+            <Button danger icon={<DeleteOutlined />} loading={deleteMutation.isPending}
+              className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium">删除</Button>
+          </Popconfirm>
         )}
       </Space>
     )},

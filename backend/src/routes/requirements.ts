@@ -9,6 +9,7 @@ import {
   addRequirementComment,
   assignRequirement,
   createRequirement,
+  deleteRequirement,
   generateRequirementAnalysis,
   generateRequirementFullCycleDocument,
   mergeRequirementChange,
@@ -259,6 +260,20 @@ router.post('/', async (req, res) => {
     res.status(201).json({ success: true, data: requirement });
   } catch (err) {
     sendRouteError(res, err, 'Failed to create requirement');
+  }
+});
+
+// Delete requirement
+router.delete('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const parsedId = await ensureRequirementAccess(id, res, req.user!);
+    if (!parsedId) return;
+
+    const deleted = await deleteRequirement(parsedId, req.user!);
+    res.json({ success: true, data: deleted });
+  } catch (err) {
+    sendRouteError(res, err, 'Failed to delete requirement');
   }
 });
 

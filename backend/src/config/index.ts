@@ -19,6 +19,7 @@ export const config = {
   },
   ai: {
     defaultProvider: process.env.AI_DEFAULT_PROVIDER || 'openai',
+    analyzeTimeoutMs: parseInt(process.env.AI_ANALYZE_TIMEOUT_MS || '15000', 10),
     openai: {
       apiKey: process.env.OPENAI_API_KEY || '',
       model: process.env.OPENAI_MODEL || 'gpt-4o',

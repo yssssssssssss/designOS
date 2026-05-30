@@ -5,31 +5,54 @@ import { ArrowLeftOutlined, SendOutlined, RobotOutlined } from '@ant-design/icon
 import { useMutation } from '@tanstack/react-query';
 import api from '../utils/api';
 
+type RequirementSnapshot = {
+  title: string;
+  description?: string | null;
+  tags?: string[];
+};
+
 const SubmitRequirement: React.FC = () => {
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const [currentStep, setCurrentStep] = useState(0);
   const [requirementId, setRequirementId] = useState<string | null>(null);
+  const [requirementSnapshot, setRequirementSnapshot] = useState<RequirementSnapshot | null>(null);
   const [aiQuestions, setAiQuestions] = useState<any[]>([]);
   const [checklist, setChecklist] = useState<any[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
   const createMutation = useMutation({
     mutationFn: (data: any) => api.post('/requirements', data),
-    onSuccess: (res) => { setRequirementId(res.data.data.id); message.success('需求已保存'); setCurrentStep(1); },
+    onSuccess: (res) => {
+      const requirement = res.data.data;
+      setRequirementId(requirement.id);
+      setRequirementSnapshot({
+        title: requirement.title,
+        description: requirement.description,
+        tags: requirement.tags || [],
+      });
+      message.success('需求已保存');
+      setCurrentStep(1);
+    },
     onError: (err: any) => { message.error(err.response?.data?.error || '创建失败'); },
   });
 
   const analyzeMutation = useMutation({
     mutationFn: async () => {
-      const values = form.getFieldsValue();
-      if (requirementId) {
-        await api.patch(`/requirements/${requirementId}/status`, { status: 'clarifying' });
-      }
-      const res = await api.post('/requirements/clarify-session', { title: values.title, description: values.description, tags: values.tags || [] });
+      if (!requirementId || !requirementSnapshot) throw new Error('请先保存需求');
+      const title = requirementSnapshot.title?.trim();
+      const description = requirementSnapshot.description?.trim();
+      if (!title || !description) throw new Error('需求标题或描述缺失，请返回上一步补充');
+      await api.patch(`/requirements/${requirementId}/status`, { status: 'clarifying' });
+      const res = await api.post('/requirements/clarify-session', {
+        title,
+        description,
+        tags: requirementSnapshot.tags || [],
+      });
       return res.data.data;
     },
     onSuccess: (data) => { setAiQuestions(data.questions || []); setChecklist(data.checklist || []); message.success('AI 已分析需求'); setCurrentStep(2); },
+    onError: (err: any) => { message.error(err.response?.data?.error || err.message || 'AI 分析失败，请稍后重试'); },
   });
 
   const submitClarificationMutation = useMutation({
@@ -39,6 +62,7 @@ const SubmitRequirement: React.FC = () => {
       await api.patch(`/requirements/${requirementId}/status`, { status: 'clarified' });
     },
     onSuccess: () => { message.success('需求澄清完成'); navigate('/my-requirements'); },
+    onError: (err: any) => { message.error(err.response?.data?.error || '提交澄清结果失败'); },
   });
 
   const handleCreate = (values: any) => { createMutation.mutate(values); };
@@ -138,8 +162,10 @@ const SubmitRequirement: React.FC = () => {
                         <div className="flex flex-wrap gap-1.5 mt-1.5">
                           {q.options.map((opt: string) => (
                             <Button key={opt} size="small" onClick={() => handleAnswer(q.checklistId, opt)}
-                              className={`!rounded-full !text-[12px] !h-7 ${
-                                answers[q.checklistId] === opt ? '!bg-[#1d1d1f] !text-white !border-[#1d1d1f]' : '!bg-white !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95]'
+                              className={`!rounded-full !text-[12px] !h-7 !px-3 ${
+                                answers[q.checklistId] === opt
+                                  ? '!bg-[#4c1d95] !text-white !border-[#4c1d95]'
+                                  : '!bg-white !text-[#1d1d1f] !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95] hover:!text-[#4c1d95]'
                               }`}>{opt}</Button>
                           ))}
                         </div>
