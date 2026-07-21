@@ -5,7 +5,7 @@ async function seed() {
   console.log('Seeding database...');
 
   // Create test users
-  const password = await bcrypt.hash('123456', 10);
+  const password = await bcrypt.hash('1111', 10);
 
   const users = [
     { username: 'admin', email: 'admin@designos.com', display_name: '管理员', role: 'admin', tags: ['all'] },
@@ -23,6 +23,16 @@ async function seed() {
       [user.username, user.email, password, user.display_name, user.role, user.tags]
     );
   }
+
+  await query(
+    `UPDATE users d
+     SET design_leader_id = l.id
+     FROM users l
+     WHERE d.username IN ('designer1', 'designer2')
+       AND d.role = 'designer'
+       AND l.username = 'leader1'
+       AND l.role = 'design_leader'`
+  );
 
   // Create mock design assets
   const assets = [

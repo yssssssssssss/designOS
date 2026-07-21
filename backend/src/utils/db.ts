@@ -1,4 +1,5 @@
 import { Pool, PoolClient } from 'pg';
+import { AsyncLocalStorage } from 'async_hooks';
 import { config } from '../config';
 
 const pool = new Pool({
@@ -17,11 +18,14 @@ pool.on('error', (err) => {
   process.exit(-1);
 });
 
+const clientStorage = new AsyncLocalStorage<PoolClient>();
+
 export { pool };
 
 export async function query(text: string, params?: any[]) {
   const start = Date.now();
-  const result = await pool.query(text, params);
+  const client = clientStorage.getStore();
+  const result = client ? await client.query(text, params) : await pool.query(text, params);
   const duration = Date.now() - start;
   if (config.nodeEnv === 'development') {
     console.log('Executed query', { text: text.substring(0, 50), duration, rows: result.rowCount });
@@ -37,13 +41,24 @@ export async function transaction<T>(fn: (client: PoolClient) => Promise<T>): Pr
   const client = await getClient();
   try {
     await client.query('BEGIN');
-    const result = await fn(client);
+    const result = await clientStorage.run(client, () => fn(client));
     await client.query('COMMIT');
     return result;
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
   } finally {
+    client.release();
+  }
+}
+
+export async function runWithRollback<T>(fn: () => Promise<T>): Promise<T> {
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    return await clientStorage.run(client, fn);
+  } finally {
+    await client.query('ROLLBACK');
     client.release();
   }
 }

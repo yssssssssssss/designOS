@@ -8,3 +8,4 @@ dist/
 /tmp/
 backend/uploads/*
 !backend/uploads/.gitkeep
+.claude/settings.local.json

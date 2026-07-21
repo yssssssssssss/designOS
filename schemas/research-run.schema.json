@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://designos/schemas/research-run.schema.json",
+  "title": "ResearchRun",
+  "description": "一次 project-bound 用研计划与执行运行。状态转移由 researchRun.ts 强制。",
+  "x-runtime-authority": "backend/src/modules/research/domain/researchSchemas.ts",
+  "type": "object",
+  "required": ["id", "project_id", "created_by", "original_input", "plan_version", "status", "approval_state"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "project_id": { "type": "string", "format": "uuid" },
+    "chat_session_id": { "type": ["string", "null"], "format": "uuid" },
+    "created_by": { "type": "string", "format": "uuid" },
+    "original_input": { "type": "string", "minLength": 1, "maxLength": 10000 },
+    "task_type": {
+      "type": ["string", "null"],
+      "enum": ["competitive_research", "user_research_planning", "voc_diagnosis", null]
+    },
+    "structured_task": { "type": ["object", "null"] },
+    "plan_snapshot": { "type": ["object", "null"] },
+    "plan_version": { "type": "integer", "minimum": 0 },
+    "confirmed_plan_version": { "type": ["integer", "null"], "minimum": 1 },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "plan_pending_confirmation", "confirmed", "running", "completed", "failed", "cancelled"]
+    },
+    "approval_state": { "type": "string", "enum": ["none", "pending", "approved", "rejected"] },
+    "orchestration_error": { "type": ["string", "null"] },
+    "report_snapshot": { "type": ["object", "null"] },
+    "sensitivity": { "type": "string", "enum": ["public", "internal", "confidential"] },
+    "pii_detected": { "type": "boolean" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" }
+  },
+  "x-transitions": {
+    "draft": ["plan_pending_confirmation", "cancelled"],
+    "plan_pending_confirmation": ["confirmed", "cancelled"],
+    "confirmed": ["running", "cancelled"],
+    "running": ["completed", "failed", "cancelled"],
+    "failed": ["running", "plan_pending_confirmation", "cancelled"],
+    "completed": [],
+    "cancelled": []
+  }
+}

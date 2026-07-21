@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://designos/schemas/research-task.schema.json",
+  "title": "ResearchTask",
+  "description": "任务理解的持久化结构。运行时权威契约是 backend/src/modules/research/domain/researchSchemas.ts 中的 researchTaskSchema。",
+  "x-runtime-authority": "backend/src/modules/research/domain/researchSchemas.ts#researchTaskSchema",
+  "type": "object",
+  "required": ["original_input", "task_type", "research_goal", "assumptions", "confirmations", "blocking_issues"],
+  "additionalProperties": false,
+  "properties": {
+    "original_input": { "type": "string", "minLength": 1, "maxLength": 10000 },
+    "task_type": {
+      "type": "string",
+      "enum": ["competitive_research", "user_research_planning", "voc_diagnosis"]
+    },
+    "business_domain": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "research_goal": { "type": ["string", "null"], "minLength": 1, "maxLength": 4000 },
+    "target_users": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "required": ["key", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "value": {},
+          "editable": { "type": "boolean", "default": true }
+        }
+      }
+    },
+    "confirmations": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "required": ["key", "question"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "question": { "type": "string", "minLength": 1 },
+          "suggested": {}
+        }
+      }
+    },
+    "blocking_issues": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "required": ["key", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "key": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["approval", "blocked"], "default": "blocked" }
+        }
+      }
+    }
+  },
+  "x-invariants": [
+    "research_goal 为 null 时 confirmations 必须包含 key=research_goal"
+  ]
+}

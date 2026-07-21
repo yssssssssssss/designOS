@@ -5,47 +5,56 @@ import { PlusOutlined, EyeOutlined, UserAddOutlined, DeleteOutlined } from '@ant
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../utils/api';
 import { useAuthStore } from '../store/auth';
+import PersonRequirementGraph from '../components/PersonRequirementGraph';
+import {
+  getRequirementPriorityMeta,
+  getRequirementStatusMeta,
+  requirementPriorityOptions,
+  requirementStatusOptions,
+} from '../utils/requirementMeta';
 
-const statusColors: Record<string, string> = {
-  draft: '#aeaeb2', clarifying: '#4c1d95', clarified: '#34c759',
-  pending_review: '#ff9f0a', review_rejected: '#ff3b30', full_doc_ready: '#5856d6',
-  designing: '#007aff', design_review: '#ff9f0a', design_rejected: '#ff3b30',
-  pending_acceptance: '#ff9f0a', completed: '#34c759', cancelled: '#aeaeb2',
-};
-
-const statusTexts: Record<string, string> = {
-  draft: '草稿', clarifying: 'AI澄清中', clarified: '已澄清',
-  pending_review: '待初审', review_rejected: '初审退回', full_doc_ready: '全周期文档就绪',
-  designing: '设计中', design_review: '设计审核中', design_rejected: '设计被退回',
-  pending_acceptance: '待验收', completed: '已完成', cancelled: '已取消',
-};
-
-const priorityMap: Record<string, { bg: string; color: string; label: string }> = {
-  urgent: { bg: '#ff3b3012', color: '#ff3b30', label: '紧急' },
-  high: { bg: '#ff9f0a12', color: '#ff9f0a', label: '高' },
-  medium: { bg: '#007aff12', color: '#007aff', label: '中' },
-  low: { bg: '#aeaeb212', color: '#aeaeb2', label: '低' },
+type DesignerSelectOption = {
+  value: string;
+  label: string;
+  designLeaderName?: string | null;
 };
 
 const Requirements: React.FC = () => {
   const navigate = useNavigate();
-  const { user, isRequester, isAdmin, isDesignLeader } = useAuthStore();
+  const { isRequester, isAdmin } = useAuthStore();
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [assigningRecord, setAssigningRecord] = useState<any>(null);
-  const [leaderOptions, setLeaderOptions] = useState<{ value: string; label: string }[]>([]);
-  const [designerOptions, setDesignerOptions] = useState<{ value: string; label: string }[]>([]);
+  const [designerOptions, setDesignerOptions] = useState<DesignerSelectOption[]>([]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>();
+  const [priorityFilter, setPriorityFilter] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [graphPersonId, setGraphPersonId] = useState<string | null>(null);
+  const pageSize = 10;
   const [form] = Form.useForm();
   const [assignForm] = Form.useForm();
+  const selectedAssignDesignerId = Form.useWatch('designerId', assignForm);
 
-  const { data: requirements, isLoading } = useQuery({
-    queryKey: ['requirements'],
+  const { data: requirementsResponse, isLoading } = useQuery({
+    queryKey: ['requirements', { page, pageSize, search, statusFilter, priorityFilter }],
     queryFn: async () => {
-      const res = await api.get('/requirements');
-      return res.data.data;
+      const res = await api.get('/requirements', {
+        params: {
+          page,
+          limit: pageSize,
+          q: search || undefined,
+          status: statusFilter,
+          priority: priorityFilter,
+        },
+      });
+      return res.data;
     },
   });
+
+  const requirements = requirementsResponse?.data || [];
+  const requirementsMeta = requirementsResponse?.meta;
 
   const createMutation = useMutation({
     mutationFn: (data: any) => api.post('/requirements', data),
@@ -59,8 +68,8 @@ const Requirements: React.FC = () => {
   });
 
   const assignMutation = useMutation({
-    mutationFn: (data: { id: string; designLeaderId?: string; designerId?: string }) =>
-      api.patch(`/requirements/${data.id}/assign`, { designLeaderId: data.designLeaderId, designerId: data.designerId }),
+    mutationFn: (data: { id: string; designerId: string }) =>
+      api.patch(`/requirements/${data.id}/assign`, { designerId: data.designerId }),
     onSuccess: () => {
       message.success('指派成功');
       setIsAssignModalOpen(false);
@@ -82,50 +91,90 @@ const Requirements: React.FC = () => {
 
   const handleAssign = (record: any) => {
     setAssigningRecord(record);
-    setLeaderOptions(record.design_leader_id ? [{ value: record.design_leader_id, label: record.design_leader_name }] : []);
-    setDesignerOptions(record.designer_id ? [{ value: record.designer_id, label: record.designer_name }] : []);
-    assignForm.setFieldsValue({ designLeaderId: record.design_leader_id, designerId: record.designer_id });
+    setDesignerOptions(record.designer_id ? [{
+      value: record.designer_id,
+      label: record.designer_name,
+      designLeaderName: record.design_leader_name,
+    }] : []);
+    assignForm.setFieldsValue({ designerId: record.designer_id });
     setIsAssignModalOpen(true);
   };
 
-  const searchUsers = async (role: string, keyword: string) => {
+  const searchDesigners = async (keyword: string) => {
     if (!keyword.trim()) return [];
-    const res = await api.get(`/users/by-role/${role}?search=${encodeURIComponent(keyword.trim())}`);
-    return res.data.data.map((u: any) => ({ value: u.id, label: `${u.display_name}${u.tags ? ` (${u.tags.join(', ')})` : ''}` }));
+    const res = await api.get(`/users/by-role/designer?search=${encodeURIComponent(keyword.trim())}`);
+    return res.data.data.map((u: any) => ({
+      value: u.id,
+      label: `${u.display_name}${u.design_leader_name ? ` · ${u.design_leader_name}` : ''}`,
+      designLeaderName: u.design_leader_name,
+    }));
   };
 
   const handleAssignSubmit = (values: any) => {
     if (!assigningRecord) return;
-    assignMutation.mutate({ id: assigningRecord.id, designLeaderId: values.designLeaderId, designerId: values.designerId });
+    assignMutation.mutate({ id: assigningRecord.id, designerId: values.designerId });
   };
 
-  const canAssign = (record: any) => {
-    if (isDesignLeader() || isAdmin()) return record.status === 'full_doc_ready' && (!record.design_leader_id || !record.designer_id);
-    if (isRequester() && record.requester_id === user?.id) return record.status === 'full_doc_ready' && (!record.design_leader_id || !record.designer_id);
-    return false;
-  };
+  const canAssign = (record: any) => Boolean(record.capabilities?.canAssign);
+  const canDelete = (record: any) => Boolean(record.capabilities?.canDelete);
+  const selectedAssignDesigner = designerOptions.find((item) => item.value === selectedAssignDesignerId);
 
-  const canDelete = (record: any) => isAdmin() || (isRequester() && record.requester_id === user?.id);
+  const renderPersonCell = (name?: string, personId?: string) => {
+    if (!name || !personId) {
+      return <span className="text-[13px] text-[#aeaeb2]">未指派</span>;
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          setGraphPersonId(personId);
+        }}
+        className="max-w-[132px] truncate rounded-full px-2 py-1 text-left text-[13px] font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7] hover:text-[#4c1d95]"
+        title={name}
+      >
+        {name}
+      </button>
+    );
+  };
 
   const columns = [
-    { title: '标题', dataIndex: 'title', key: 'title', render: (t: string) => <span className="font-medium text-[#1d1d1f] text-[13px]">{t}</span> },
-    { title: '状态', dataIndex: 'status', key: 'status', render: (s: string) => (
-      <Tag className="tag-pill" style={{ backgroundColor: `${statusColors[s]}12`, color: statusColors[s] }}>{statusTexts[s] || s}</Tag>
-    )},
+    { title: '标题', dataIndex: 'title', key: 'title', render: (t: string, record: any) => (
+      <div className="min-w-0">
+        <span className="block truncate text-[13px] font-medium text-[#1d1d1f]">{t}</span>
+        {record.design_project_name && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              navigate(`/projects/${record.design_project_id}`);
+            }}
+            className="mt-1 block max-w-[220px] truncate rounded-full bg-[#f5f5f7] px-2 py-0.5 text-left text-[11px] font-medium text-[#5e5ce6] hover:bg-[#ececf0]"
+          >
+            项目：{record.design_project_name}
+          </button>
+        )}
+      </div>
+    ) },
+    { title: '状态', dataIndex: 'status', key: 'status', render: (s: string) => {
+      const status = getRequirementStatusMeta(s);
+      return <Tag className="tag-pill" style={{ backgroundColor: `${status.color}12`, color: status.color }}>{status.label}</Tag>;
+    }},
     { title: '优先级', dataIndex: 'priority', key: 'priority', render: (p: string) => {
-      const c = priorityMap[p] || priorityMap.medium;
+      const c = getRequirementPriorityMeta(p);
       return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full" style={{ backgroundColor: c.bg, color: c.color }}>{c.label}</span>;
     }},
-    { title: '需求方', dataIndex: 'requester_name', key: 'requester', render: (t: string) => <span className="text-[13px] text-[#6e6e73]">{t}</span> },
-    { title: '设计Leader', dataIndex: 'design_leader_name', key: 'leader', render: (t: string) => <span className="text-[13px] text-[#6e6e73]">{t}</span> },
-    { title: '设计师', dataIndex: 'designer_name', key: 'designer', render: (t: string) => <span className="text-[13px] text-[#6e6e73]">{t}</span> },
+    { title: '需求方', dataIndex: 'requester_name', key: 'requester', render: (_: string, record: any) => renderPersonCell(record.requester_name, record.requester_id) },
+    { title: '设计Leader', dataIndex: 'design_leader_name', key: 'leader', render: (_: string, record: any) => renderPersonCell(record.design_leader_name, record.design_leader_id) },
+    { title: '设计师', dataIndex: 'designer_name', key: 'designer', render: (_: string, record: any) => renderPersonCell(record.designer_name, record.designer_id) },
     { title: '操作', key: 'action', render: (_: any, record: any) => (
       <Space size={4}>
         <Button icon={<EyeOutlined />} onClick={() => navigate(`/requirements/${record.id}`)}
-          className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95] hover:!text-[#4c1d95]">查看</Button>
+          className="btn-ghost !h-7 !px-3 !text-[12px]">查看</Button>
         {canAssign(record) && (
           <Button type="primary" icon={<UserAddOutlined />} onClick={() => handleAssign(record)}
-            className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !bg-[#1d1d1f] !border-0 hover:!bg-[#333336]">指派</Button>
+            className="btn-primary !h-7 !px-3 !text-[12px]">指派</Button>
         )}
         {canDelete(record) && (
           <Popconfirm
@@ -135,9 +184,9 @@ const Requirements: React.FC = () => {
             cancelText="取消"
             okButtonProps={{ danger: true }}
             onConfirm={() => deleteMutation.mutate(record.id)}
-          >
-            <Button danger icon={<DeleteOutlined />} loading={deleteMutation.isPending}
-              className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium">删除</Button>
+        >
+          <Button danger icon={<DeleteOutlined />} loading={deleteMutation.isPending}
+              className="btn-danger-ghost !h-7 !px-3 !text-[12px]">删除</Button>
           </Popconfirm>
         )}
       </Space>
@@ -153,13 +202,49 @@ const Requirements: React.FC = () => {
         </div>
         {(isRequester() || isAdmin()) && (
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsModalOpen(true)}
-            className="!rounded-full !h-9 !px-5 !bg-[#1d1d1f] !border-0 !font-medium !text-[13px] hover:!bg-[#333336] transition-all duration-200">新建需求</Button>
+            className="btn-primary !h-9 !px-5 !text-[13px]">新建需求</Button>
         )}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card p-4 mb-5">
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_160px_140px] gap-3">
+          <Input.Search
+            allowClear
+            placeholder="搜索标题、描述、需求方或设计师"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            className="!rounded-full"
+          />
+          <Select
+            allowClear
+            placeholder="状态"
+            value={statusFilter}
+            onChange={(value) => { setStatusFilter(value); setPage(1); }}
+            options={requirementStatusOptions}
+            className="!rounded-xl"
+          />
+          <Select
+            allowClear
+            placeholder="优先级"
+            value={priorityFilter}
+            onChange={(value) => { setPriorityFilter(value); setPage(1); }}
+            options={requirementPriorityOptions}
+            className="!rounded-xl"
+          />
+        </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-[rgba(0,0,0,0.04)] shadow-card overflow-hidden">
         <Table columns={columns} dataSource={requirements} rowKey="id" loading={isLoading}
-          pagination={{ pageSize: 10, className: '!px-5 !pb-4' }} className="!border-none" />
+          pagination={{
+            current: page,
+            pageSize,
+            total: requirementsMeta?.total || 0,
+            showSizeChanger: false,
+            className: '!px-5 !pb-4',
+            onChange: setPage,
+          }}
+          className="!border-none" />
       </div>
 
       {/* Create Requirement Modal */}
@@ -174,7 +259,7 @@ const Requirements: React.FC = () => {
             <Input.TextArea rows={3} placeholder="简要描述需求内容" className="!rounded-xl !bg-[#f5f5f7] !border-transparent focus:!border-[#4c1d95]/30 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.06)] transition-all" />
           </Form.Item>
           <Form.Item name="priority" label={<span className="text-[13px] font-medium text-[#1d1d1f]">优先级</span>} initialValue="medium">
-            <Select options={[{ value: 'low', label: '低' }, { value: 'medium', label: '中' }, { value: 'high', label: '高' }, { value: 'urgent', label: '紧急' }]} className="!rounded-xl" />
+            <Select options={requirementPriorityOptions} className="!rounded-xl" />
           </Form.Item>
           <Form.Item name="deadline" label={<span className="text-[13px] font-medium text-[#1d1d1f]">截止日期</span>}>
             <DatePicker className="w-full !rounded-xl !h-11 !bg-[#f5f5f7] !border-transparent" />
@@ -187,14 +272,30 @@ const Requirements: React.FC = () => {
         open={isAssignModalOpen} onCancel={() => { setIsAssignModalOpen(false); assignForm.resetFields(); setAssigningRecord(null); }}
         onOk={() => assignForm.submit()} confirmLoading={assignMutation.isPending}>
         <Form form={assignForm} onFinish={handleAssignSubmit} layout="vertical" className="mt-4">
-          <Form.Item name="designLeaderId" label={<span className="text-[13px] font-medium text-[#1d1d1f]">设计Leader</span>} rules={[{ required: true, message: '请选择' }]}>
-            <Select showSearch filterOption={false} placeholder="输入姓名搜索" onSearch={async (val) => { setLeaderOptions(await searchUsers('design_leader', val)); }} options={leaderOptions} notFoundContent="请输入关键词搜索" className="!rounded-xl" />
-          </Form.Item>
           <Form.Item name="designerId" label={<span className="text-[13px] font-medium text-[#1d1d1f]">设计师</span>} rules={[{ required: true, message: '请选择' }]}>
-            <Select showSearch filterOption={false} placeholder="输入姓名搜索" onSearch={async (val) => { setDesignerOptions(await searchUsers('designer', val)); }} options={designerOptions} notFoundContent="请输入关键词搜索" className="!rounded-xl" />
+            <Select showSearch filterOption={false} placeholder="输入姓名搜索" onSearch={async (val) => { setDesignerOptions(await searchDesigners(val)); }} options={designerOptions} notFoundContent="请输入关键词搜索" className="!rounded-xl" />
           </Form.Item>
+          {selectedAssignDesigner && (
+            <div className="rounded-xl bg-[#f5f5f7] px-3 py-2">
+              <div className="text-[12px] text-[#6e6e73]">自动关联设计Leader</div>
+              <div className="text-[13px] font-medium text-[#1d1d1f]">
+                {selectedAssignDesigner.designLeaderName || '该设计师暂未配置归属Leader'}
+              </div>
+            </div>
+          )}
         </Form>
       </Modal>
+
+      <PersonRequirementGraph
+        open={Boolean(graphPersonId)}
+        personId={graphPersonId}
+        onClose={() => setGraphPersonId(null)}
+        onSelectPerson={setGraphPersonId}
+        onOpenRequirement={(requirementId) => {
+          setGraphPersonId(null);
+          navigate(`/requirements/${requirementId}`);
+        }}
+      />
     </div>
   );
 };

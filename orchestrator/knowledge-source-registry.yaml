@@ -1,0 +1,80 @@
+# 知识源注册表 · knowledge-source-registry.yaml
+#
+# 汇总所有可被 knowledgeRetrievalService 检索的知识源。每条注册项结构见
+# schemas/knowledge-source.schema.json。此文件放 Git(可 diff/回滚),不进运行时 DB。
+#
+# 三档接入形式(由『系统如何使用它』决定,不由文件格式决定):
+#   A. local_document   —— 摄入型:必须 Markdown,切块进 document_* 表,ILIKE 检索
+#   B. external_wiki    —— 直连型:外部自带检索(execFile 调只读 CLI),结果不落库
+#   C. external_http_kb —— HTTP 直连:外部检索 API,fetch+超时+fallback,结果不落库
+#
+# 三条不可谈判的规则(registry linter 强制):
+#   1. 每条命中必须能反查来源(uri 或 sourceId)—— 无来源不进报告
+#   2. 必须带 sensitivity —— confidential 出外部模型通道前被 context linter 拦截
+#   3. 只读 —— 接入的外部源一律不回写(承接 Oxygen/JoySpace 连接器铁律)
+#
+# 门禁:缺 owner/status、或 auth_required 但无鉴权配置、或 B/C 档缺 result_mapping.uri_field
+#      → 只能是 draft,不参与检索。
+
+sources:
+  # ── A 档:内部沉淀,摄入型 ────────────────────────────────────────────
+  - id: design-wiki-2c
+    kind: local_document
+    title: 2C 设计知识库
+    description: 内部沉淀的用研方法论、历史案例、术语表、报告模板,已清洗脱敏为 Markdown。
+    sensitivity: internal
+    status: active
+    owner: 用户研究团队
+    domain: general
+    tags: [methods, cases, terminology, templates]
+    auth_required: false
+    redaction: mask_token
+    local_document:
+      collection_root: data/2C-DesignWiki
+      source_format: md
+      frontmatter_required: [id, type, domain, status, sensitivity, owner, updated_at]
+
+  # ── B 档:外部 wiki 直连,借它自己的检索能力 ─────────────────────────
+  - id: oxygen-kb
+    kind: external_wiki
+    title: Oxygen 内部知识检索
+    description: 公司内部 Oxygen 知识库,自带全文检索;通过只读 CLI 实时查询,结果不落本地库。
+    sensitivity: internal
+    status: active
+    owner: 平台工程组
+    domain: general
+    tags: [internal_wiki, spec, faq]
+    auth_required: true
+    redaction: mask_token
+    external_wiki:
+      command: o2-kb
+      query_arg_template: "search {query} --limit {limit}"
+      result_mapping:
+        results_path: items
+        title_field: title
+        snippet_field: summary
+        uri_field: url
+        score_field: score
+
+  # ── C 档:外部 HTTP 知识库 API ───────────────────────────────────────
+  - id: users-research-kb
+    kind: external_http_kb
+    title: 用户研究情报 HTTP 知识库
+    description: 外部 users-research 团队维护的 HTTP 检索服务,返回结构化情报条目。
+    sensitivity: confidential          # 出外部模型通道前必须过 context linter
+    status: draft                      # 示例:auth_required=true 但鉴权配置未补齐 → 只能 draft,linter 拦在此
+    owner: 用户研究情报组
+    domain: live_commerce
+    tags: [competitive, intelligence, live_commerce]
+    auth_required: true
+    redaction: mask_token
+    external_http_kb:
+      base_url: ${RESEARCH_KB_BASE_URL}   # 经 env 注入,不硬编码
+      search_path: /api/kb/search
+      timeout_ms: 5000
+      result_mapping:
+        results_path: data.items
+        title_field: name
+        snippet_field: excerpt
+        uri_field: source_url
+        score_field: relevance

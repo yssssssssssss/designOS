@@ -4,8 +4,16 @@
   "private": true,
   "scripts": {
     "start": "sh scripts/start.sh",
+    "desktop": "sh scripts/start-desktop.sh",
+    "desktop:debug": "DESIGNOS_AUDIO_DEBUG=1 sh scripts/start-desktop.sh",
     "stop": "sh scripts/stop.sh",
     "restart": "npm run stop && sleep 1 && npm start",
-    "status": "sh scripts/status.sh"
+    "status": "sh scripts/status.sh",
+    "verify": "cd backend && npm run build && npm test && cd ../frontend && npm run build",
+    "test:api": "cd backend && npm run test:api",
+    "test:tool-runs": "cd backend && npm run test:tool-runs",
+    "test:design-project-memories": "cd backend && npm run test:design-project-memories",
+    "test:agent-activity": "cd backend && npm run test:agent-activity",
+    "test:meeting-api": "cd backend && npm run test:meeting-api"
   }
 }

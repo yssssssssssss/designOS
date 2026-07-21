@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="0.48" stop-color="#111827"/>
+      <stop offset="1" stop-color="#0b1220"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="0.46" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#22c55e"/>
+    </linearGradient>
+    <linearGradient id="cardIn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#172554"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="cardOut" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#312e81"/>
+      <stop offset="1" stop-color="#155e75"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000000" flood-opacity="0.32"/>
+    </filter>
+    <filter id="softGlow" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="20" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#93c5fd"/>
+    </marker>
+    <style>
+      .title { font: 800 56px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #f8fafc; letter-spacing: 0; }
+      .subtitle { font: 400 24px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #cbd5e1; letter-spacing: 0; }
+      .section { font: 800 25px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #f8fafc; letter-spacing: 0; }
+      .label { font: 700 21px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #f8fafc; letter-spacing: 0; }
+      .body { font: 400 18px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #dbeafe; letter-spacing: 0; }
+      .muted { font: 400 16px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #94a3b8; letter-spacing: 0; }
+      .small { font: 700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #e0f2fe; letter-spacing: 0; }
+      .coreTitle { font: 900 38px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #ffffff; letter-spacing: 0; }
+      .coreSub { font: 600 19px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #e0f2fe; letter-spacing: 0; }
+      .pillText { font: 700 16px -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; fill: #e2e8f0; letter-spacing: 0; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <path d="M130 735 C310 610, 370 795, 560 665 S945 555, 1145 695 S1375 710, 1495 575" fill="none" stroke="#1e293b" stroke-width="2"/>
+  <path d="M100 205 C310 100, 420 270, 625 175 S1030 65, 1225 210 S1410 260, 1515 145" fill="none" stroke="#1e293b" stroke-width="2"/>
+
+  <text x="112" y="88" class="title">Design Memory OS</text>
+  <text x="112" y="128" class="subtitle">让设计组织的经验不再丢失，让每个新需求自动继承历史上下文</text>
+
+  <g transform="translate(112 190)">
+    <text x="0" y="0" class="section">Capture 输入</text>
+    <text x="0" y="34" class="muted">每天产生的非结构化信息</text>
+    <g transform="translate(0 72)" filter="url(#shadow)">
+      <rect width="315" height="64" rx="18" fill="url(#cardIn)" opacity="0.92"/>
+      <circle cx="32" cy="32" r="12" fill="#7dd3fc"/>
+      <text x="60" y="39" class="label">需求与 PRD</text>
+    </g>
+    <g transform="translate(0 154)" filter="url(#shadow)">
+      <rect width="315" height="64" rx="18" fill="url(#cardIn)" opacity="0.82"/>
+      <circle cx="32" cy="32" r="12" fill="#86efac"/>
+      <text x="60" y="39" class="label">澄清对话</text>
+    </g>
+    <g transform="translate(0 236)" filter="url(#shadow)">
+      <rect width="315" height="64" rx="18" fill="url(#cardIn)" opacity="0.74"/>
+      <circle cx="32" cy="32" r="12" fill="#c4b5fd"/>
+      <text x="60" y="39" class="label">会议与决策</text>
+    </g>
+    <g transform="translate(0 318)" filter="url(#shadow)">
+      <rect width="315" height="64" rx="18" fill="url(#cardIn)" opacity="0.66"/>
+      <circle cx="32" cy="32" r="12" fill="#fde68a"/>
+      <text x="60" y="39" class="label">竞品与资产</text>
+    </g>
+    <g transform="translate(0 400)" filter="url(#shadow)">
+      <rect width="315" height="64" rx="18" fill="url(#cardIn)" opacity="0.58"/>
+      <circle cx="32" cy="32" r="12" fill="#fca5a5"/>
+      <text x="60" y="39" class="label">交付、评论、变更</text>
+    </g>
+  </g>
+
+  <g transform="translate(615 184)" filter="url(#softGlow)">
+    <circle cx="185" cy="248" r="190" fill="url(#core)" opacity="0.18"/>
+  </g>
+
+  <g transform="translate(565 206)" filter="url(#shadow)">
+    <rect x="0" y="0" width="470" height="430" rx="36" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+    <rect x="24" y="24" width="422" height="382" rx="28" fill="url(#core)" opacity="0.15"/>
+    <circle cx="235" cy="168" r="92" fill="url(#core)" opacity="0.95"/>
+    <circle cx="235" cy="168" r="57" fill="#0f172a" opacity="0.96"/>
+    <path d="M205 159 h60 M205 181 h60 M217 137 h36 M217 203 h36" stroke="#e0f2fe" stroke-width="8" stroke-linecap="round"/>
+    <text x="235" y="305" text-anchor="middle" class="coreTitle">Memory Core</text>
+    <text x="235" y="341" text-anchor="middle" class="coreSub">可确认 · 可追溯 · 可复用</text>
+    <text x="235" y="376" text-anchor="middle" class="muted">AI 生成候选记忆，人确认后写入组织记忆</text>
+  </g>
+
+  <g transform="translate(465 260)">
+    <path d="M0 0 C42 0, 68 0, 100 0" fill="none" stroke="#93c5fd" stroke-width="3" marker-end="url(#arrow)"/>
+    <path d="M0 100 C42 100, 68 100, 100 100" fill="none" stroke="#93c5fd" stroke-width="3" marker-end="url(#arrow)" opacity="0.82"/>
+    <path d="M0 200 C42 200, 68 200, 100 200" fill="none" stroke="#93c5fd" stroke-width="3" marker-end="url(#arrow)" opacity="0.64"/>
+  </g>
+
+  <g transform="translate(1045 190)">
+    <text x="0" y="0" class="section">Retrieve 输出</text>
+    <text x="0" y="34" class="muted">新需求自动调用历史上下文</text>
+    <g transform="translate(0 72)" filter="url(#shadow)">
+      <rect width="350" height="72" rx="18" fill="url(#cardOut)" opacity="0.94"/>
+      <text x="26" y="31" class="label">需求质量门禁</text>
+      <text x="26" y="55" class="body">缺什么、问什么、谁确认</text>
+    </g>
+    <g transform="translate(0 164)" filter="url(#shadow)">
+      <rect width="350" height="72" rx="18" fill="url(#cardOut)" opacity="0.84"/>
+      <text x="26" y="31" class="label">历史案例召回</text>
+      <text x="26" y="55" class="body">相似需求、旧决策、旧风险</text>
+    </g>
+    <g transform="translate(0 256)" filter="url(#shadow)">
+      <rect width="350" height="72" rx="18" fill="url(#cardOut)" opacity="0.74"/>
+      <text x="26" y="31" class="label">规范与资产推荐</text>
+      <text x="26" y="55" class="body">组件、模板、竞品参考</text>
+    </g>
+    <g transform="translate(0 348)" filter="url(#shadow)">
+      <rect width="350" height="72" rx="18" fill="url(#cardOut)" opacity="0.64"/>
+      <text x="26" y="31" class="label">交付过程审计</text>
+      <text x="26" y="55" class="body">谁决定、为何变、何时验收</text>
+    </g>
+  </g>
+
+  <g transform="translate(1027 292)">
+    <path d="M0 0 C48 0, 68 0, 104 0" fill="none" stroke="#93c5fd" stroke-width="3" marker-end="url(#arrow)"/>
+    <path d="M0 99 C48 99, 68 99, 104 99" fill="none" stroke="#93c5fd" stroke-width="3" marker-end="url(#arrow)" opacity="0.82"/>
+    <path d="M0 198 C48 198, 68 198, 104 198" fill="none" stroke="#93c5fd" stroke-width="3" marker-end="url(#arrow)" opacity="0.64"/>
+  </g>
+
+  <g transform="translate(223 742)">
+    <rect width="1154" height="86" rx="28" fill="#020617" opacity="0.52" stroke="#1e293b"/>
+    <g transform="translate(40 28)">
+      <rect width="110" height="32" rx="16" fill="#0f766e" opacity="0.78"/>
+      <text x="55" y="22" text-anchor="middle" class="pillText">Capture</text>
+    </g>
+    <path d="M170 44 H282" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+    <g transform="translate(300 28)">
+      <rect width="112" height="32" rx="16" fill="#155e75" opacity="0.82"/>
+      <text x="56" y="22" text-anchor="middle" class="pillText">Structure</text>
+    </g>
+    <path d="M430 44 H542" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+    <g transform="translate(560 28)">
+      <rect width="104" height="32" rx="16" fill="#4f46e5" opacity="0.82"/>
+      <text x="52" y="22" text-anchor="middle" class="pillText">Confirm</text>
+    </g>
+    <path d="M682 44 H794" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+    <g transform="translate(812 28)">
+      <rect width="104" height="32" rx="16" fill="#0369a1" opacity="0.82"/>
+      <text x="52" y="22" text-anchor="middle" class="pillText">Retrieve</text>
+    </g>
+    <path d="M934 44 H1046" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+    <g transform="translate(1064 28)">
+      <rect width="64" height="32" rx="16" fill="#16a34a" opacity="0.84"/>
+      <text x="32" y="22" text-anchor="middle" class="pillText">Learn</text>
+    </g>
+  </g>
+</svg>

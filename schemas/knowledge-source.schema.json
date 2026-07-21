@@ -1,0 +1,159 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://designos/schemas/knowledge-source.schema.json",
+  "title": "KnowledgeSource",
+  "description": "知识源接入契约。定义一个知识源(内部文档 / 外部 wiki / 外部 HTTP 知识库)如何被 knowledgeRetrievalService 发现、检索、溯源与治理。此文件描述的是【一条注册项】的结构;所有注册项汇总在 orchestrator/knowledge-source-registry.yaml。契约放 Git,不进运行时 DB。核心不变量:任何一档命中的知识块都必须能反查来源(uri 或 sourceId),否则不允许进入报告(承接 sources/artifact_sources 的 citation_status 铁律,cited 无 source_id 直接拒绝)。",
+  "type": "object",
+  "required": ["id", "kind", "title", "sensitivity", "status", "auth_required"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$",
+      "description": "知识源唯一标识,kebab/snake,3-64 字符。检索命中的 source_ref 以此为前缀。"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["local_document", "external_wiki", "external_http_kb"],
+      "description": "接入档位。local_document=A档摄入型(必须 Markdown,切块进 document_* 表,ILIKE 检索);external_wiki=B档直连型(外部自带检索,execFile 调 CLI 如 o2-kb/oxygen-metasearch,结果不落库);external_http_kb=C档 HTTP 直连(外部检索 API,fetch+超时+fallback,结果不落库)。档位由『系统如何使用它』决定,不由文件格式决定。"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "人类可读名称,用于能力库/来源标注展示。"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000,
+      "description": "这个源里有什么内容,供 LLM 判断是否检索它。"
+    },
+    "sensitivity": {
+      "type": "string",
+      "enum": ["public", "internal", "confidential"],
+      "description": "数据分级。confidential 源在数据出外部模型通道前必须被 context linter 拦截(MVP 可先只标记不强拦)。决定该源结果能否进入某个 LLM provider 通道。"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "active", "deprecated"],
+      "description": "治理状态。draft 不参与检索;active 才可被 chat/skill/tool/编排调用;deprecated 只保留历史复盘,不被新任务命中。"
+    },
+    "owner": {
+      "type": "string",
+      "description": "知识源维护方/团队(非『调用时要找的人』)。缺失时 registry linter 拒绝进入 active。"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "检索键与路由提示。既用于知识召回过滤,也作为 decision-graph 节点 related_tags 的匹配依据。"
+    },
+    "domain": {
+      "type": "string",
+      "description": "业务域,如 live_commerce / general,用于检索预过滤。"
+    },
+    "auth_required": {
+      "type": "boolean",
+      "description": "是否需要鉴权。true 时缺 auth 配置的源只能是 draft。"
+    },
+    "redaction": {
+      "type": "string",
+      "enum": ["none", "mask_token"],
+      "default": "mask_token",
+      "description": "结果脱敏策略。复用现有 redactSensitiveText。外部源默认 mask_token。"
+    },
+    "local_document": {
+      "type": "object",
+      "description": "kind=local_document 时必填。A 档:摄入本地 document_* 表。",
+      "required": ["collection_root", "source_format"],
+      "additionalProperties": false,
+      "properties": {
+        "collection_root": {
+          "type": "string",
+          "description": "被索引的本地根目录,相对仓库根。对应 document_collections.root_path。"
+        },
+        "source_format": {
+          "type": "string",
+          "enum": ["md"],
+          "description": "A 档目前只支持 Markdown。document_sources.source_format CHECK 死锁 'md';切块 pipeline(collectMarkdownFiles)只认 .md。若未来支持其它格式,先扩 CHECK 与 pipeline。"
+        },
+        "frontmatter_required": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["id", "type", "domain", "status", "sensitivity", "owner", "updated_at"],
+          "description": "每个 md 文件 frontmatter 必备字段,否则该文件不进 active 索引。"
+        }
+      }
+    },
+    "external_wiki": {
+      "type": "object",
+      "description": "kind=external_wiki 时必填。B 档:execFile 调只读 CLI,实时检索,结果不落库,只把命中 uri/title/hash 记 sources 溯源。参考 oxygenConnector.ts 的 execFile+redactSensitiveText 模式。",
+      "required": ["command", "result_mapping"],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "只读检索 CLI 名,如 o2-kb / oxygen-metasearch。由 which 探测可用性;不可用时该源降级为不可检索,不阻断主流程。"
+        },
+        "query_arg_template": {
+          "type": "string",
+          "description": "查询参数模板,如 'search {query} --limit {limit}'。"
+        },
+        "result_mapping": { "$ref": "#/definitions/result_mapping" }
+      }
+    },
+    "external_http_kb": {
+      "type": "object",
+      "description": "kind=external_http_kb 时必填。C 档:HTTP 检索 API,fetch+AbortController 超时+失败 fallback。参考 researchToolAdapter.ts 的 baseUrl 模式。",
+      "required": ["base_url", "result_mapping"],
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "type": "string",
+          "description": "外部检索服务基址。建议经 config/env 注入而非硬编码明文。"
+        },
+        "search_path": {
+          "type": "string",
+          "default": "/search",
+          "description": "检索端点路径。"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 100,
+          "default": 5000,
+          "description": "单次检索超时。超时/失败走 fallback(空结果或降级提示),不阻断主流程。"
+        },
+        "result_mapping": { "$ref": "#/definitions/result_mapping" }
+      }
+    }
+  },
+  "definitions": {
+    "result_mapping": {
+      "type": "object",
+      "description": "B/C 档核心:声明外部检索结果的字段如何映射到系统的 RetrievedDocumentChunk 契约。只要外部能返回 {title, snippet, uri} 三元组,任何存储格式(PDF/Confluence/自建 ES 皆可)都能接入——这就是『外部知识不要求你搬成 md 或数据库』的落点。",
+      "required": ["snippet_field", "uri_field"],
+      "additionalProperties": false,
+      "properties": {
+        "results_path": {
+          "type": "string",
+          "description": "结果列表在响应 JSON 中的路径(C 档),如 'data.items'。CLI 场景为解析后数组路径。"
+        },
+        "title_field": {
+          "type": "string",
+          "description": "映射到 chunk.sourceTitle 的字段名。"
+        },
+        "snippet_field": {
+          "type": "string",
+          "description": "映射到 chunk.content 的字段名。必填——没有正文片段的结果无检索价值。"
+        },
+        "uri_field": {
+          "type": "string",
+          "description": "映射到 source_ref.uri 的字段名。必填——不可反查来源的结果不允许进报告(citation 铁律)。"
+        },
+        "score_field": {
+          "type": "string",
+          "description": "映射到 chunk.score 的字段名。缺失时按返回顺序赋降序分。"
+        }
+      }
+    }
+  }
+}

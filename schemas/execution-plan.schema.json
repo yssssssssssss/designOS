@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://designos/schemas/execution-plan.schema.json",
+  "title": "ExecutionPlanDraft",
+  "description": "LLM 生成的计划语义草稿。actor_type、risk、approval、availability、系统 id、时间和来源由后端补充。",
+  "x-runtime-authority": "backend/src/modules/research/domain/researchSchemas.ts#executionPlanDraftSchema",
+  "type": "object",
+  "required": ["plan_summary", "outcome", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "plan_summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "outcome": { "type": "string", "enum": ["execution_required", "no_execution_needed"] },
+    "steps": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "required": ["for_node", "actor_id", "purpose", "rationale"],
+        "additionalProperties": false,
+        "properties": {
+          "for_node": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "actor_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "input_hint": { "type": "object", "default": {} },
+          "rationale": { "type": "string", "minLength": 1, "maxLength": 4000 }
+        }
+      }
+    }
+  },
+  "x-invariants": [
+    "outcome=execution_required 时 steps 至少一条",
+    "outcome=no_execution_needed 时 steps 必须为空"
+  ]
+}

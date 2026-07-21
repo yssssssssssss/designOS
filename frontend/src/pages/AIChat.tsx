@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Card, Input, Button, List, Avatar, message } from 'antd';
 import { SendOutlined, RobotOutlined, UserOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -19,19 +19,21 @@ const AIChat: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [input, setInput] = useState('');
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [awaitingResponseSessionId, setAwaitingResponseSessionId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const hasInitializedScrollRef = useRef(false);
   const queryClient = useQueryClient();
+  const isAwaitingCurrentReply = awaitingResponseSessionId === sessionId;
 
   const { data: sessions } = useQuery({
-    queryKey: ['chat-sessions'],
-    queryFn: async () => { const res = await api.get('/chat/sessions'); return res.data.data; },
-  });
-
-  const { data: messages, isLoading: isMessagesLoading } = useQuery({
-    queryKey: ['chat-messages', sessionId],
-    queryFn: async () => { if (!sessionId) return []; const res = await api.get(`/chat/sessions/${sessionId}/messages`); return res.data.data; },
-    enabled: !!sessionId,
-    refetchInterval: 3000,
+    queryKey: ['chat-sessions', requirementId, 'clarification'],
+    queryFn: async () => {
+      const res = await api.get('/chat/sessions', {
+        params: { requirementId, type: 'clarification' },
+      });
+      return res.data.data;
+    },
+    enabled: !!requirementId,
   });
 
   const createSessionMutation = useMutation({
@@ -40,87 +42,137 @@ const AIChat: React.FC = () => {
   });
 
   const sendMessageMutation = useMutation({
-    mutationFn: (content: string) => api.post(`/chat/sessions/${sessionId}/messages`, { content }),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['chat-messages', sessionId] }); },
+    mutationFn: ({ targetSessionId, content }: { targetSessionId: string; content: string }) =>
+      api.post(`/chat/sessions/${targetSessionId}/messages`, { content }),
+    onMutate: ({ targetSessionId }) => {
+      setAwaitingResponseSessionId(targetSessionId);
+      queryClient.invalidateQueries({ queryKey: ['chat-messages', targetSessionId] });
+    },
+    onSuccess: (_res, { targetSessionId }) => {
+      queryClient.invalidateQueries({ queryKey: ['chat-messages', targetSessionId] });
+      queryClient.invalidateQueries({ queryKey: ['chat-sessions'] });
+    },
+    onSettled: (_data, _error, variables) => {
+      if (!variables) return;
+      setAwaitingResponseSessionId((current) =>
+        current === variables.targetSessionId ? null : current
+      );
+    },
     onError: () => { message.error('发送失败，请重试'); },
   });
 
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  const { data: messages, isLoading: isMessagesLoading } = useQuery({
+    queryKey: ['chat-messages', sessionId],
+    queryFn: async () => { if (!sessionId) return []; const res = await api.get(`/chat/sessions/${sessionId}/messages`); return res.data.data; },
+    enabled: !!sessionId,
+    refetchInterval: isAwaitingCurrentReply ? 3000 : false,
+  });
+
+  useEffect(() => {
+    hasInitializedScrollRef.current = false;
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (isMessagesLoading) return;
+    const isInitialScroll = !hasInitializedScrollRef.current;
+    hasInitializedScrollRef.current = true;
+    messagesEndRef.current?.scrollIntoView({ behavior: isInitialScroll ? 'auto' : 'smooth' });
+  }, [messages, isMessagesLoading]);
   useEffect(() => { const s = searchParams.get('session'); if (s) setSessionId(s); }, [searchParams]);
 
   const handleSend = () => {
-    if (!input.trim()) return;
+    const content = input.trim();
+    if (!content) return;
     if (!sessionId) { message.warning('请先选择或创建一个会话'); return; }
-    sendMessageMutation.mutate(input);
+    sendMessageMutation.mutate({ targetSessionId: sessionId, content });
     setInput('');
   };
 
-  const handleCreateSession = (type: string) => {
-    createSessionMutation.mutate({ requirementId, sessionType: type, title: type === 'clarification' ? '需求澄清' : type === 'design_review' ? '设计审核' : '一般对话' });
+  const handleCreateSession = () => {
+    if (!requirementId) return;
+    createSessionMutation.mutate({
+      requirementId,
+      sessionType: 'clarification',
+      title: '补充澄清',
+    });
   };
 
-  return (
-    <div className="flex gap-3 h-[calc(100vh-144px)] animate-fade-in">
-      {/* Sidebar */}
-      <Card className="w-56 flex-shrink-0 !rounded-2xl !border-[rgba(0,0,0,0.04)] !shadow-card !bg-white" bodyStyle={{ padding: 12 }}>
-        <Button type="dashed" block icon={<PlusOutlined />}
-          className="!rounded-xl !mb-3 !h-9 !border-[#4c1d95]/25 !text-[#4c1d95] !text-[13px] !font-medium hover:!border-[#4c1d95] hover:!bg-[#4c1d95]/5"
-          onClick={() => handleCreateSession('clarification')} loading={createSessionMutation.isPending}>新建澄清会话</Button>
-        <List size="small" dataSource={sessions || []}
-          renderItem={(session: any) => (
-            <List.Item className={`!rounded-lg !px-2.5 !py-2 cursor-pointer transition-all duration-200 !border-0 ${
-              sessionId === session.id ? '!bg-[#4c1d95]/8' : 'hover:!bg-[#f5f5f7]'
-            }`} onClick={() => setSessionId(session.id)}>
-              <div className="min-w-0">
-                <div className={`font-medium text-[13px] truncate ${sessionId === session.id ? 'text-[#4c1d95]' : 'text-[#1d1d1f]'}`}>
-                  {session.title || '未命名会话'}
-                </div>
-                <div className="text-[11px] text-[#aeaeb2]">
-                  {session.session_type === 'clarification' ? '需求澄清' : session.session_type === 'design_review' ? '设计审核' : '一般对话'}
-                </div>
-              </div>
-            </List.Item>
-          )}
-        />
-      </Card>
+  if (!requirementId) {
+    return <Navigate to="/" replace />;
+  }
 
-      {/* Chat Area */}
-      <Card className="flex-1 flex flex-col !rounded-2xl !border-[rgba(0,0,0,0.04)] !shadow-card !bg-white" bodyStyle={{ padding: 0, display: 'flex', flexDirection: 'column', height: '100%' }}>
+  return (
+    <div className="flex h-[calc(100vh-144px)] min-h-[560px] flex-col gap-3 animate-fade-in">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h2 className="text-[22px] font-semibold text-[var(--color-text)]">需求澄清</h2>
+          <p className="mt-0.5 text-[13px] text-[var(--color-text-secondary)]">
+            围绕当前需求补充目标、用户、场景和约束
+          </p>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
+        {/* Sidebar */}
+        <Card className="w-full md:w-60 flex-shrink-0 !rounded-2xl !border-[var(--color-border)] !shadow-card !bg-[var(--color-surface)]" bodyStyle={{ padding: 12 }}>
+          <Button type="dashed" block icon={<PlusOutlined />}
+            className="btn-ghost !mb-3 !h-9 !w-full !justify-center !text-[13px]"
+            onClick={handleCreateSession} loading={createSessionMutation.isPending}>发起补充澄清</Button>
+          <List size="small" className="max-h-40 md:max-h-none overflow-y-auto" dataSource={sessions || []}
+            renderItem={(session: any) => (
+              <List.Item className={`!rounded-lg !px-2.5 !py-2 cursor-pointer !border-0 ${
+                sessionId === session.id ? '!bg-[var(--color-action)]' : 'hover:!bg-[var(--color-surface-muted)]'
+              }`} onClick={() => setSessionId(session.id)}>
+                <div className="min-w-0">
+                  <div className={`font-medium text-[13px] truncate ${sessionId === session.id ? 'text-white' : 'text-[var(--color-text)]'}`}>
+                    {session.title || '补充澄清'}
+                  </div>
+                  <div className={`text-[11px] ${sessionId === session.id ? 'text-white/65' : 'text-[var(--color-text-tertiary)]'}`}>
+                    需求澄清
+                  </div>
+                </div>
+              </List.Item>
+            )}
+          />
+        </Card>
+
+        {/* Chat Area */}
+        <Card className="flex-1 flex flex-col !rounded-2xl !border-[var(--color-border)] !shadow-card !bg-[var(--color-surface)] min-w-0" bodyStyle={{ padding: 0, display: 'flex', flexDirection: 'column', height: '100%' }}>
         {!sessionId ? (
-          <div className="flex-1 flex items-center justify-center text-[#aeaeb2]">
+          <div className="flex-1 flex items-center justify-center text-[var(--color-text-tertiary)]">
             <div className="text-center">
-              <RobotOutlined className="text-4xl text-[#1d1d1f]/8 mb-3" />
-              <p className="text-[13px]">请从左侧选择一个会话或创建新会话</p>
+              <RobotOutlined className="text-4xl text-[var(--color-text)] opacity-10 mb-3" />
+              <p className="text-[13px]">选择一个澄清会话，或发起补充澄清</p>
             </div>
           </div>
         ) : (
           <>
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {isMessagesLoading && (
-                <div className="flex items-center justify-center h-full text-[#aeaeb2]">
+                <div className="flex items-center justify-center h-full text-[var(--color-text-tertiary)]">
                   <div className="text-center">
-                    <div className="w-6 h-6 rounded-full border-2 border-[#4c1d95] border-t-transparent animate-spin mx-auto mb-3" />
-                    <p className="text-[13px]">正在加载问答...</p>
+                    <div className="w-6 h-6 rounded-full border-2 border-[var(--color-text)] border-t-transparent animate-spin mx-auto mb-3" />
+                    <p className="text-[13px]">正在加载问答…</p>
                   </div>
                 </div>
               )}
               {!isMessagesLoading && messages?.length === 0 && (
-                <div className="flex items-center justify-center h-full text-[#aeaeb2]">
+                <div className="flex items-center justify-center h-full text-[var(--color-text-tertiary)]">
                   <div className="text-center">
-                    <RobotOutlined className="text-3xl text-[#1d1d1f]/8 mb-2" />
-                    <p className="text-[13px]">暂未生成问题，请发送一句需求补充开始对话</p>
+                    <RobotOutlined className="text-3xl text-[var(--color-text)] opacity-10 mb-2" />
+                    <p className="text-[13px]">暂未产生澄清记录，请发送一句需求补充开始对话</p>
                   </div>
                 </div>
               )}
               {messages?.map((msg: Message) => (
                 <div key={msg.id} className={`flex gap-2.5 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
                   <Avatar icon={msg.role === 'user' ? <UserOutlined /> : <RobotOutlined />}
-                    className={`flex-shrink-0 ${msg.role === 'assistant' ? '!bg-[#4c1d95] !text-white' : '!bg-[#f5f5f7] !text-[#6e6e73]'}`}
+                    className={`flex-shrink-0 ${msg.role === 'assistant' ? '!bg-[var(--color-accent-muted)] !text-[var(--color-accent)]' : '!bg-[var(--color-surface-muted)] !text-[var(--color-text-secondary)]'}`}
                     size={32} style={{ fontSize: 13 }} />
-                  <div className={`max-w-[75%] px-4 py-3 rounded-2xl text-[13px] leading-relaxed ${
+                  <div className={`max-w-[min(75%,720px)] break-words px-4 py-3 rounded-2xl text-[13px] leading-relaxed ${
                     msg.role === 'user'
-                      ? 'bg-[#1d1d1f] text-white rounded-tr-sm'
-                      : 'bg-[#f5f5f7] text-[#1d1d1f] rounded-tl-sm'
+                      ? 'bg-[var(--color-action)] text-[var(--color-action-contrast)] rounded-tr-sm'
+                      : 'bg-[var(--color-surface-muted)] text-[var(--color-text)] rounded-tl-sm'
                   }`}>
                     {msg.role === 'assistant' ? (
                       <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown></div>
@@ -130,14 +182,14 @@ const AIChat: React.FC = () => {
                   </div>
                 </div>
               ))}
-              {sendMessageMutation.isPending && (
+              {isAwaitingCurrentReply && (
                 <div className="flex gap-2.5">
-                  <Avatar icon={<RobotOutlined />} className="!bg-[#4c1d95] !text-white" size={32} />
-                  <div className="bg-[#f5f5f7] rounded-2xl rounded-tl-sm px-4 py-3">
+                  <Avatar icon={<RobotOutlined />} className="!bg-[var(--color-accent-muted)] !text-[var(--color-accent)]" size={32} />
+                  <div className="bg-[var(--color-surface-muted)] rounded-2xl rounded-tl-sm px-4 py-3">
                     <div className="flex gap-1">
-                      <div className="w-1.5 h-1.5 rounded-full bg-[#4c1d95] animate-bounce" style={{ animationDelay: '0ms' }} />
-                      <div className="w-1.5 h-1.5 rounded-full bg-[#4c1d95] animate-bounce" style={{ animationDelay: '150ms' }} />
-                      <div className="w-1.5 h-1.5 rounded-full bg-[#4c1d95] animate-bounce" style={{ animationDelay: '300ms' }} />
+                      <div className="w-1.5 h-1.5 rounded-full bg-[var(--color-text-tertiary)] animate-bounce" style={{ animationDelay: '0ms' }} />
+                      <div className="w-1.5 h-1.5 rounded-full bg-[var(--color-text-tertiary)] animate-bounce" style={{ animationDelay: '150ms' }} />
+                      <div className="w-1.5 h-1.5 rounded-full bg-[var(--color-text-tertiary)] animate-bounce" style={{ animationDelay: '300ms' }} />
                     </div>
                   </div>
                 </div>
@@ -145,20 +197,21 @@ const AIChat: React.FC = () => {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="p-3 border-t border-[rgba(0,0,0,0.04)]">
-              <div className="flex gap-2 bg-[#f5f5f7] rounded-xl px-3 py-1.5 border border-transparent focus-within:border-[#4c1d95]/25 focus-within:shadow-[0_0_0_3px_rgba(76,29,149,0.05)] transition-all">
+            <div className="p-3 border-t border-[var(--color-border)]">
+              <div className="composer-shell flex gap-2 px-3 py-2">
                 <Input.TextArea value={input} onChange={(e) => setInput(e.target.value)}
-                  placeholder="输入消息..." autoSize={{ minRows: 1, maxRows: 4 }} bordered={false}
+                  placeholder="输入消息…" autoSize={{ minRows: 1, maxRows: 4 }} bordered={false}
                   className="!bg-transparent !text-[13px]"
                   onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); handleSend(); } }} />
                 <Button type="primary" shape="circle" icon={<SendOutlined />} onClick={handleSend}
                   loading={sendMessageMutation.isPending}
-                  className="!w-8 !h-8 !flex !items-center !justify-center !bg-[#1d1d1f] !border-0 hover:!bg-[#333336] flex-shrink-0" />
+                  className="!w-8 !h-8 !flex !items-center !justify-center !bg-[var(--color-action)] !border-0 hover:!bg-[var(--color-action-hover)] flex-shrink-0" />
               </div>
             </div>
           </>
         )}
-      </Card>
+        </Card>
+      </div>
     </div>
   );
 };

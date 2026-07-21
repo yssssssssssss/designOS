@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://designos/schemas/research-report.schema.json",
+  "title": "ResearchReport",
+  "description": "P1 执行完成后生成的研究报告快照,存入 research_runs.report_snapshot,并以 artifact_type=research_report、artifact_id=research_run_id 关联来源。核心铁律:每条结论必须标注来源类型,cited 必须有属于当前 run 的真实 source_id;纯 LLM 或本地降级结果只能标 no_source / pending。",
+  "x-runtime-authority": "backend/src/modules/research/domain/researchSchemas.ts#researchReportSchema",
+  "type": "object",
+  "required": ["research_run_id", "title", "research_goal", "findings", "capability_orchestration"],
+  "additionalProperties": false,
+  "properties": {
+    "research_run_id": { "type": "string", "description": "所属 research_runs.id。" },
+    "title": { "type": "string", "minLength": 1, "description": "报告标题(人话,不暴露内部命令)。" },
+    "research_goal": { "type": "string", "minLength": 1, "description": "研究目标,回述段1 确认后的目标。" },
+    "method_summary": { "type": "string", "description": "研究方法组合说明。" },
+    "timeline": {
+      "type": "array",
+      "description": "执行流程 + 时间线(周次/阶段),让方案可直接开工。",
+      "items": {
+        "type": "object",
+        "required": ["phase", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "phase": { "type": "string", "description": "阶段名,如 W1 / 准备期。" },
+          "description": { "type": "string" },
+          "duration": { "type": "string", "description": "预计周期,如 3d / 1w。" }
+        }
+      }
+    },
+    "deliverables": {
+      "type": "array",
+      "description": "产出物清单。",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "format": { "type": "string", "description": "交付形态,如 报告/原型/数据表。" }
+        }
+      }
+    },
+    "capability_orchestration": {
+      "type": "array",
+      "maxItems": 30,
+      "description": "能力编排:本次调用了哪些 skill/tool 及用途(去人名,只列能力 id + 用途;owner 仅在能力库作为维护方出现)。",
+      "items": {
+        "type": "object",
+        "required": ["actor_type", "actor_id", "purpose"],
+        "additionalProperties": false,
+        "properties": {
+          "actor_type": { "type": "string", "enum": ["skill", "tool"] },
+          "actor_id": { "type": "string", "description": "能力标识(技术元数据)。" },
+          "purpose": { "type": "string", "description": "在本方案中承担的用途(人话)。" }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "minItems": 1,
+      "description": "研究结论。每条必须带来源标注,供 report linter 校验。",
+      "items": {
+        "type": "object",
+        "required": ["statement", "source_provenance"],
+        "additionalProperties": false,
+        "properties": {
+          "statement": { "type": "string", "minLength": 1, "description": "结论正文。" },
+          "source_provenance": {
+            "type": "string",
+            "enum": ["user_input", "knowledge_base", "tool_result", "llm_inference", "pending_human_confirm"],
+            "description": "来源类型(对齐前端来源标注色):用户输入 / 历史案例(知识库) / Tool 结果 / LLM 推断 / 待人工确认。"
+          },
+          "source_refs": {
+            "type": "array",
+            "description": "当 source_provenance 为 knowledge_base / tool_result 时,必须给出可反查的来源引用(对齐 artifact_sources)。",
+            "items": {
+              "type": "object",
+              "required": ["citation_status"],
+              "additionalProperties": false,
+              "properties": {
+                "source_id": { "type": "string", "description": "sources.id;citation_status=cited 时必填(无 source_id 标 cited 会被 sourceService 拒绝)。" },
+                "uri": { "type": "string" },
+                "title": { "type": "string" },
+                "citation_status": {
+                  "type": "string",
+                  "enum": ["cited", "no_source", "pending"],
+                  "description": "对齐 artifact_sources.citation_status。禁伪造引用:无真实来源只能标 no_source / pending。"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,12 +1,15 @@
-import { Router } from 'express';
-import multer from 'multer';
-import path from 'path';
+import { NextFunction, Request, Response, Router } from 'express';
 import { z } from 'zod';
 import { query } from '../utils/db';
 import { authenticateToken, requireRole } from '../middleware/auth';
-import { v4 as uuidv4 } from 'uuid';
 import { normalizeOptionalText, normalizeTags } from '../services/requirementWorkflow';
 import { optionalTextSchema, tagsInputSchema, validateInput } from '../utils/validation';
+import {
+  createImageUpload,
+  handleUploadError,
+  hasValidImageSignature,
+  removeUploadedFile,
+} from '../utils/upload';
 
 const router = Router();
 router.use(authenticateToken);
@@ -24,57 +27,108 @@ const competitorCreateSchema = z.object({
 
 const competitorUpdateSchema = competitorCreateSchema.partial();
 
-// Multer 配置：上传竞品截图
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, path.resolve(__dirname, '../../uploads')),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `competitor-${uuidv4()}${ext}`);
-  },
-});
-const upload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024 } });
+const uploadImage = createImageUpload('competitor', 5 * 1024 * 1024).single('image');
+
+function handleImageUpload(req: Request, res: Response, next: NextFunction) {
+  uploadImage(req, res, (err) => {
+    if (err && handleUploadError(err, res)) return;
+    next(err);
+  });
+}
+
+function rejectInvalidImage(req: Request, res: Response) {
+  if (!req.file || hasValidImageSignature(req.file)) return false;
+
+  removeUploadedFile(req.file);
+  res.status(400).json({ success: false, error: 'Invalid image file' });
+  return true;
+}
 
 // 列表 + 搜索
 router.get('/', async (req, res) => {
   try {
     const { q, platform, category, tag, page = '1', limit = '20' } = req.query;
-    let sql = `
-      SELECT c.*, u.display_name as created_by_name
-      FROM competitor_references c
-      LEFT JOIN users u ON c.created_by = u.id
-      WHERE c.status = 'active'
-    `;
+    const whereClauses = [`c.status = 'active'`];
     const params: any[] = [];
     let idx = 1;
 
     if (q) {
-      sql += ` AND (c.name ILIKE $${idx} OR c.description ILIKE $${idx} OR c.platform ILIKE $${idx})`;
+      whereClauses.push(`(
+        c.name ILIKE $${idx}
+        OR c.description ILIKE $${idx}
+        OR c.platform ILIKE $${idx}
+        OR c.category ILIKE $${idx}
+        OR EXISTS (
+          SELECT 1 FROM unnest(c.tags) AS tag_value
+          WHERE tag_value ILIKE $${idx}
+        )
+      )`);
       params.push(`%${q}%`);
       idx++;
     }
     if (platform) {
-      sql += ` AND c.platform = $${idx}`;
+      whereClauses.push(`c.platform = $${idx}`);
       params.push(platform);
       idx++;
     }
     if (category) {
-      sql += ` AND c.category = $${idx}`;
+      whereClauses.push(`c.category = $${idx}`);
       params.push(category);
       idx++;
     }
     if (tag) {
-      sql += ` AND $${idx} = ANY(c.tags)`;
+      whereClauses.push(`$${idx} = ANY(c.tags)`);
       params.push(tag);
       idx++;
     }
 
-    const countResult = await query(sql.replace('SELECT c.*, u.display_name as created_by_name', 'SELECT COUNT(*)'), params);
+    const rankedSql = `
+      WITH ranked_competitors AS (
+        SELECT
+          c.*,
+          u.display_name as created_by_name,
+          ROW_NUMBER() OVER (
+            PARTITION BY
+              CASE
+                WHEN c.external_source IS NOT NULL THEN CONCAT_WS(
+                  '|',
+                  LOWER(BTRIM(c.external_source)),
+                  LOWER(BTRIM(c.platform)),
+                  LOWER(BTRIM(COALESCE(c.category, ''))),
+                  LOWER(BTRIM(COALESCE(c.metadata->>'keyword', '')))
+                )
+                ELSE c.id::text
+              END
+            ORDER BY
+              COALESCE(c.source_updated_at, c.last_synced_at, c.updated_at, c.created_at) DESC NULLS LAST,
+              c.created_at DESC,
+              c.id DESC
+          ) AS duplicate_rank
+        FROM competitor_references c
+        LEFT JOIN users u ON c.created_by = u.id
+        WHERE ${whereClauses.join(' AND ')}
+      )
+    `;
+
+    const countResult = await query(
+      `${rankedSql} SELECT COUNT(*) FROM ranked_competitors WHERE duplicate_rank = 1`,
+      params
+    );
     const total = parseInt(countResult.rows[0].count, 10);
 
-    sql += ` ORDER BY c.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`;
-    params.push(parseInt(limit as string), (parseInt(page as string) - 1) * parseInt(limit as string));
+    const pageSize = parseInt(limit as string);
+    const currentPage = parseInt(page as string);
+    params.push(pageSize, (currentPage - 1) * pageSize);
 
-    const result = await query(sql, params);
+    const result = await query(
+      `${rankedSql}
+       SELECT * FROM ranked_competitors
+       WHERE duplicate_rank = 1
+       ORDER BY COALESCE(source_updated_at, last_synced_at, updated_at, created_at) DESC NULLS LAST,
+         created_at DESC
+       LIMIT $${idx} OFFSET $${idx + 1}`,
+      params
+    );
 
     // 获取所有平台和分类用于筛选
     const platforms = await query(`SELECT DISTINCT platform FROM competitor_references WHERE status = 'active' ORDER BY platform`);
@@ -86,9 +140,9 @@ router.get('/', async (req, res) => {
       data: result.rows,
       meta: {
         total,
-        page: parseInt(page as string),
-        limit: parseInt(limit as string),
-        totalPages: Math.ceil(total / parseInt(limit as string)),
+        page: currentPage,
+        limit: pageSize,
+        totalPages: Math.ceil(total / pageSize),
       },
       filters: {
         platforms: platforms.rows.map((r: any) => r.platform),
@@ -123,10 +177,14 @@ router.get('/:id', async (req, res) => {
 });
 
 // 创建（支持文件上传 + URL）
-router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.single('image'), async (req, res) => {
+router.post('/', requireRole('admin', 'design_leader', 'designer'), handleImageUpload, async (req, res) => {
   try {
     const parsed = validateInput(competitorCreateSchema.safeParse(req.body), res);
-    if (!parsed) return;
+    if (!parsed) {
+      removeUploadedFile(req.file);
+      return;
+    }
+    if (rejectInvalidImage(req, res)) return;
 
     const { name, platform, category, description, tags, imageUrl, sourceUrl, url } = parsed;
     const user = req.user!;
@@ -143,17 +201,22 @@ router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.singl
 
     res.status(201).json({ success: true, data: result.rows[0] });
   } catch (err) {
+    removeUploadedFile(req.file);
     console.error('Create competitor error:', err);
     res.status(500).json({ success: false, error: 'Failed to create competitor' });
   }
 });
 
 // 更新
-router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), upload.single('image'), async (req, res) => {
+router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), handleImageUpload, async (req, res) => {
   try {
     const { id } = req.params;
     const parsed = validateInput(competitorUpdateSchema.safeParse(req.body), res);
-    if (!parsed) return;
+    if (!parsed) {
+      removeUploadedFile(req.file);
+      return;
+    }
+    if (rejectInvalidImage(req, res)) return;
 
     const { name, platform, category, description, tags, imageUrl } = parsed;
     const user = req.user!;
@@ -188,6 +251,7 @@ router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), upload.s
 
     res.json({ success: true, data: result.rows[0] });
   } catch (err) {
+    removeUploadedFile(req.file);
     console.error('Update competitor error:', err);
     res.status(500).json({ success: false, error: 'Failed to update competitor' });
   }

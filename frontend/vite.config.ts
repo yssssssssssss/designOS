@@ -33,22 +33,24 @@ function writePortPlugin(service: string, fallbackPort: number): Plugin {
   }
 }
 
-const backendPort = readPort('backend', 8080)
+const backendPort = parseInt(process.env.BACKEND_PORT || '', 10) || readPort('backend', 8090)
+const frontendPort = parseInt(process.env.FRONTEND_PORT || '3000', 10)
 
 export default defineConfig({
-  plugins: [react(), writePortPlugin('frontend', 3000)],
+  plugins: [react(), writePortPlugin('frontend', frontendPort)],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
   },
   server: {
-    port: 3000,
+    port: frontendPort,
     strictPort: true,
     proxy: {
       '/api': {
         target: `http://localhost:${backendPort}`,
         changeOrigin: true,
+        ws: true,
       },
       '/uploads': {
         target: `http://localhost:${backendPort}`,

@@ -1,0 +1,15 @@
+{
+  "original_input": "帮我调研一下直播电商几个头部竞品的选品策略",
+  "task_type": "competitive_research",
+  "business_domain": "live_commerce",
+  "research_goal": "梳理头部直播电商竞品的选品策略差异,输出可借鉴的策略清单",
+  "target_users": "直播电商运营团队",
+  "assumptions": [
+    { "key": "competitor_list", "value": ["抖音电商", "快手电商", "淘宝直播"], "editable": true },
+    { "key": "report_format", "value": "对比表 + 结论摘要" }
+  ],
+  "confirmations": [
+    { "key": "time_window", "question": "调研时间窗口是最近一个季度还是全年?", "suggested": "最近一个季度" }
+  ],
+  "blocking_issues": []
+}

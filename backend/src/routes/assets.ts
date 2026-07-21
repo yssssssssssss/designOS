@@ -1,12 +1,15 @@
-import { Router } from 'express';
-import multer from 'multer';
-import path from 'path';
+import { NextFunction, Request, Response, Router } from 'express';
 import { z } from 'zod';
 import { query } from '../utils/db';
 import { authenticateToken, requireRole } from '../middleware/auth';
-import { v4 as uuidv4 } from 'uuid';
 import { normalizeOptionalText, normalizeTags } from '../services/requirementWorkflow';
 import { optionalTextSchema, tagsInputSchema, validateInput } from '../utils/validation';
+import {
+  createImageUpload,
+  handleUploadError,
+  hasValidImageSignature,
+  removeUploadedFile,
+} from '../utils/upload';
 
 const router = Router();
 router.use(authenticateToken);
@@ -26,15 +29,22 @@ const assetUpdateSchema = assetCreateSchema.partial().extend({
   imageUrl: optionalTextSchema(2000),
 });
 
-// Multer 配置：上传资产文件
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, path.resolve(__dirname, '../../uploads')),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `asset-${uuidv4()}${ext}`);
-  },
-});
-const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
+const uploadThumbnail = createImageUpload('asset', 10 * 1024 * 1024).single('thumbnail');
+
+function handleThumbnailUpload(req: Request, res: Response, next: NextFunction) {
+  uploadThumbnail(req, res, (err) => {
+    if (err && handleUploadError(err, res)) return;
+    next(err);
+  });
+}
+
+function rejectInvalidThumbnail(req: Request, res: Response) {
+  if (!req.file || hasValidImageSignature(req.file)) return false;
+
+  removeUploadedFile(req.file);
+  res.status(400).json({ success: false, error: 'Invalid image file' });
+  return true;
+}
 
 // 列表 + 搜索
 router.get('/', async (req, res) => {
@@ -50,7 +60,15 @@ router.get('/', async (req, res) => {
     let idx = 1;
 
     if (q) {
-      sql += ` AND (a.name ILIKE $${idx} OR a.metadata->>'description' ILIKE $${idx})`;
+      sql += ` AND (
+        a.name ILIKE $${idx}
+        OR a.type ILIKE $${idx}
+        OR a.metadata->>'description' ILIKE $${idx}
+        OR EXISTS (
+          SELECT 1 FROM unnest(a.tags) AS tag_value
+          WHERE tag_value ILIKE $${idx}
+        )
+      )`;
       params.push(`%${q}%`);
       idx++;
     }
@@ -117,10 +135,14 @@ router.get('/:id', async (req, res) => {
 });
 
 // 创建
-router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.single('thumbnail'), async (req, res) => {
+router.post('/', requireRole('admin', 'design_leader', 'designer'), handleThumbnailUpload, async (req, res) => {
   try {
     const parsed = validateInput(assetCreateSchema.safeParse(req.body), res);
-    if (!parsed) return;
+    if (!parsed) {
+      removeUploadedFile(req.file);
+      return;
+    }
+    if (rejectInvalidThumbnail(req, res)) return;
 
     const { name, type, tags, fileUrl, url, description, author, version } = parsed;
     const user = req.user!;
@@ -141,17 +163,22 @@ router.post('/', requireRole('admin', 'design_leader', 'designer'), upload.singl
 
     res.status(201).json({ success: true, data: result.rows[0] });
   } catch (err) {
+    removeUploadedFile(req.file);
     console.error('Create asset error:', err);
     res.status(500).json({ success: false, error: 'Failed to create asset' });
   }
 });
 
 // 更新
-router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), upload.single('thumbnail'), async (req, res) => {
+router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), handleThumbnailUpload, async (req, res) => {
   try {
     const { id } = req.params;
     const parsed = validateInput(assetUpdateSchema.safeParse(req.body), res);
-    if (!parsed) return;
+    if (!parsed) {
+      removeUploadedFile(req.file);
+      return;
+    }
+    if (rejectInvalidThumbnail(req, res)) return;
 
     const { name, type, tags, fileUrl, imageUrl, description, author, version } = parsed;
 
@@ -194,6 +221,7 @@ router.patch('/:id', requireRole('admin', 'design_leader', 'designer'), upload.s
 
     res.json({ success: true, data: result.rows[0] });
   } catch (err) {
+    removeUploadedFile(req.file);
     console.error('Update asset error:', err);
     res.status(500).json({ success: false, error: 'Failed to update asset' });
   }

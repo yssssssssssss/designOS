@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query } from '../utils/db';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import {
+  optionalUuidSchema,
   optionalTextSchema,
   tagsInputSchema,
   userRoleSchema,
@@ -30,6 +31,8 @@ const byRoleQuerySchema = z.object({
 const updateUserSchema = z.object({
   displayName: optionalTextSchema(100),
   display_name: optionalTextSchema(100),
+  designLeaderId: optionalUuidSchema,
+  design_leader_id: optionalUuidSchema,
   role: userRoleSchema.optional(),
   tags: tagsInputSchema,
   isActive: z.boolean().optional(),
@@ -45,21 +48,28 @@ router.get('/', requireRole('admin'), async (req, res) => {
     if (!parsed) return;
 
     const { role, search } = parsed;
-    let sql = 'SELECT id, username, email, display_name, role, tags, avatar_url, is_active, created_at FROM users WHERE 1=1';
+    let sql = `
+      SELECT u.id, u.username, u.email, u.display_name, u.role, u.tags, u.avatar_url,
+        u.design_leader_id, dl.display_name as design_leader_name,
+        u.is_active, u.created_at
+      FROM users u
+      LEFT JOIN users dl ON u.design_leader_id = dl.id
+      WHERE 1=1
+    `;
     const params: any[] = [];
     let idx = 1;
 
     if (role) {
-      sql += ` AND role = $${idx++}`;
+      sql += ` AND u.role = $${idx++}`;
       params.push(role);
     }
     if (search) {
-      sql += ` AND (username ILIKE $${idx} OR display_name ILIKE $${idx} OR email ILIKE $${idx})`;
+      sql += ` AND (u.username ILIKE $${idx} OR u.display_name ILIKE $${idx} OR u.email ILIKE $${idx})`;
       params.push(`%${search}%`);
       idx++;
     }
 
-    sql += ' ORDER BY created_at DESC';
+    sql += ' ORDER BY u.created_at DESC';
     const result = await query(sql, params);
     res.json({ success: true, data: result.rows });
   } catch (err) {
@@ -71,7 +81,11 @@ router.get('/', requireRole('admin'), async (req, res) => {
 router.get('/me', async (req, res) => {
   try {
     const result = await query(
-      'SELECT id, username, email, display_name, role, tags, avatar_url FROM users WHERE id = $1',
+      `SELECT u.id, u.username, u.email, u.display_name, u.role, u.tags, u.avatar_url,
+        u.design_leader_id, dl.display_name as design_leader_name
+       FROM users u
+       LEFT JOIN users dl ON u.design_leader_id = dl.id
+       WHERE u.id = $1`,
       [req.user!.userId]
     );
     if (result.rows.length === 0) {
@@ -95,17 +109,22 @@ router.get('/by-role/:role', async (req, res) => {
     const { role } = parsedParams;
     const { search } = parsedQuery;
 
-    let sql = 'SELECT id, display_name, tags FROM users WHERE role = $1 AND is_active = true';
+    let sql = `
+      SELECT u.id, u.display_name, u.tags, u.design_leader_id, dl.display_name as design_leader_name
+      FROM users u
+      LEFT JOIN users dl ON u.design_leader_id = dl.id
+      WHERE u.role = $1 AND u.is_active = true
+    `;
     const params: any[] = [role];
     let idx = 2;
 
     if (search) {
-      sql += ` AND (display_name ILIKE $${idx} OR username ILIKE $${idx} OR email ILIKE $${idx})`;
+      sql += ` AND (u.display_name ILIKE $${idx} OR u.username ILIKE $${idx} OR u.email ILIKE $${idx})`;
       params.push(`%${search}%`);
       idx++;
     }
 
-    sql += ' ORDER BY display_name';
+    sql += ' ORDER BY u.display_name';
 
     const result = await query(sql, params);
     res.json({ success: true, data: result.rows });
@@ -126,18 +145,47 @@ router.patch('/:id', requireRole('admin'), async (req, res) => {
 
     const displayName = parsed.displayName ?? parsed.display_name;
     const isActive = parsed.isActive ?? parsed.is_active;
+    const requestedDesignLeaderId = parsed.designLeaderId ?? parsed.design_leader_id;
 
     if (parsedId === req.user!.userId && isActive === false) {
       return res.status(409).json({ success: false, error: 'Cannot deactivate your own account' });
+    }
+
+    const currentResult = await query('SELECT id, role FROM users WHERE id = $1', [parsedId]);
+    if (currentResult.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'User not found' });
+    }
+
+    const finalRole = parsed.role || currentResult.rows[0].role;
+    let shouldUpdateDesignLeader = finalRole !== 'designer';
+    let nextDesignLeaderId: string | null = null;
+
+    if (requestedDesignLeaderId) {
+      if (finalRole !== 'designer') {
+        return res.status(409).json({ success: false, error: 'Only designers can be linked to a design leader' });
+      }
+
+      const leaderResult = await query(
+        `SELECT id FROM users
+         WHERE id = $1 AND role = 'design_leader' AND is_active = true`,
+        [requestedDesignLeaderId]
+      );
+      if (leaderResult.rows.length === 0) {
+        return res.status(409).json({ success: false, error: 'Design leader is invalid or inactive' });
+      }
+
+      shouldUpdateDesignLeader = true;
+      nextDesignLeaderId = requestedDesignLeaderId;
     }
 
     const tagArray = parsed.tags !== undefined ? normalizeTags(parsed.tags) : undefined;
 
     const result = await query(
       `UPDATE users SET display_name = COALESCE($1, display_name), role = COALESCE($2, role),
-       tags = COALESCE($3, tags), is_active = COALESCE($4, is_active)
-       WHERE id = $5 RETURNING *`,
-      [displayName, parsed.role, tagArray, isActive, parsedId]
+       tags = COALESCE($3, tags), is_active = COALESCE($4, is_active),
+       design_leader_id = CASE WHEN $5::boolean THEN $6 ELSE design_leader_id END
+       WHERE id = $7 RETURNING *`,
+      [displayName, parsed.role, tagArray, isActive, shouldUpdateDesignLeader, nextDesignLeaderId, parsedId]
     );
 
     if (result.rows.length === 0) {

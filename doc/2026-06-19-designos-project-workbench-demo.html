@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DesignOS 项目智能工作台 Demo</title>
+  <style>
+    :root {
+      --bg: #e9edf3;
+      --panel: #f8fafc;
+      --panel-strong: #ffffff;
+      --ink: #172033;
+      --muted: #677287;
+      --subtle: #8a96aa;
+      --line: #d5deea;
+      --blue: #246fb2;
+      --blue-soft: #e8f2ff;
+      --green: #13745f;
+      --green-soft: #e6f7f1;
+      --violet: #6b4cb8;
+      --violet-soft: #f0ebff;
+      --amber: #9a640b;
+      --amber-soft: #fff3dd;
+      --red: #b84242;
+      --shadow: 0 18px 60px rgba(22, 34, 52, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Noto Sans SC", sans-serif;
+      letter-spacing: 0;
+    }
+
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr) 330px;
+      gap: 1px;
+      background: var(--line);
+    }
+
+    .sidebar,
+    .main,
+    .inspector {
+      min-height: 100vh;
+      background: var(--panel);
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      gap: 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 6px 6px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #172033;
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .brand-title {
+      font-weight: 720;
+      font-size: 16px;
+    }
+
+    .section-label {
+      padding: 0 8px;
+      color: var(--subtle);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .project-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .project-item {
+      border: 1px solid transparent;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      border-radius: 12px;
+      padding: 10px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+
+    .project-item.active {
+      background: var(--panel-strong);
+      border-color: var(--line);
+      box-shadow: 0 8px 24px rgba(22, 34, 52, 0.06);
+    }
+
+    .project-title {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .project-meta {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      display: grid;
+      gap: 8px;
+    }
+
+    .ghost-button,
+    .primary-button {
+      border: 0;
+      border-radius: 999px;
+      height: 38px;
+      padding: 0 14px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .ghost-button {
+      background: #eef2f7;
+      color: var(--ink);
+    }
+
+    .primary-button {
+      background: var(--ink);
+      color: #fff;
+    }
+
+    .main {
+      display: grid;
+      grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+      padding: 22px;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .main > * {
+      min-width: 0;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 18px;
+    }
+
+    .crumb {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 650;
+    }
+
+    h1 {
+      margin: 5px 0 0;
+      font-size: 30px;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    .phase-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .phase {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel-strong);
+      color: var(--muted);
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .phase.active {
+      background: var(--blue-soft);
+      border-color: #b7d5f5;
+      color: var(--blue);
+    }
+
+    .phase span {
+      display: block;
+      color: inherit;
+      opacity: 0.62;
+      font-size: 10px;
+      font-weight: 650;
+    }
+
+    .status-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+      border-radius: 14px;
+      padding: 13px;
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .metric-value {
+      margin-top: 6px;
+      font-size: 22px;
+      line-height: 1;
+      font-weight: 780;
+    }
+
+    .workspace {
+      min-height: 0;
+      display: block;
+    }
+
+    .conversation,
+    .process-panel,
+    .composer,
+    .module-block,
+    .memory-block,
+    .review-block {
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+      border-radius: 16px;
+      box-shadow: 0 8px 28px rgba(22, 34, 52, 0.05);
+    }
+
+    .conversation {
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 780;
+    }
+
+    .panel-subtitle {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+
+    .pill {
+      border-radius: 999px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 760;
+      background: #eef2f7;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .pill.blue {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .messages {
+      min-height: 0;
+      flex: 1;
+      overflow: auto;
+      padding: 16px;
+      display: grid;
+      gap: 13px;
+      align-content: start;
+    }
+
+    .message {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      max-width: 760px;
+    }
+
+    .avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      flex: 0 0 auto;
+    }
+
+    .avatar.ai {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .avatar.user {
+      background: #172033;
+      color: #fff;
+    }
+
+    .bubble {
+      background: #f1f4f8;
+      border-radius: 16px;
+      padding: 12px 13px;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .bubble strong {
+      font-weight: 780;
+    }
+
+    .tool-result {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mini-result {
+      border-radius: 12px;
+      padding: 9px;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .mini-result.blue {
+      background: var(--blue-soft);
+      color: #1d5e98;
+    }
+
+    .mini-result.green {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .mini-result.amber {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .process-panel {
+      padding: 14px 16px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .timeline {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .event {
+      border-left: 3px solid #b8c7da;
+      padding: 2px 0 2px 10px;
+    }
+
+    .event.active {
+      border-left-color: var(--blue);
+    }
+
+    .event-title {
+      font-size: 12px;
+      font-weight: 760;
+    }
+
+    .event-desc {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .composer {
+      padding: 12px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .tool-tabs {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 0 2px 10px;
+      scrollbar-width: none;
+      max-width: 100%;
+      min-width: 0;
+    }
+
+    .tool-tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tool-tab {
+      border: 0;
+      border-radius: 999px;
+      background: #eef2f7;
+      color: var(--ink);
+      height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+      font-weight: 760;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .tool-tab.primary {
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+
+    .composer-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: end;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .composer textarea {
+      min-width: 0;
+      border: 0;
+      resize: none;
+      min-height: 48px;
+      outline: none;
+      background: #f1f4f8;
+      border-radius: 14px;
+      padding: 12px;
+      color: var(--ink);
+      line-height: 1.5;
+    }
+
+    .send {
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 0;
+      background: var(--ink);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 900;
+    }
+
+    .inspector {
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      gap: 14px;
+      padding: 22px 18px;
+      overflow: auto;
+    }
+
+    .module-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .module-link {
+      border: 1px solid var(--line);
+      background: #f7f9fc;
+      border-radius: 13px;
+      padding: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .module-name {
+      font-size: 13px;
+      font-weight: 780;
+    }
+
+    .module-desc {
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .memory-tabs {
+      display: flex;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .memory-tab {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 6px 9px;
+      background: #f7f9fc;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 760;
+    }
+
+    .memory-tab.active {
+      background: var(--green-soft);
+      border-color: #b7dfd4;
+      color: var(--green);
+    }
+
+    .memory-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .memory-item,
+    .review-item {
+      border-radius: 12px;
+      padding: 10px;
+      font-size: 12px;
+      line-height: 1.5;
+      background: #f4f7fb;
+    }
+
+    .memory-item strong,
+    .review-item strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--ink);
+    }
+
+    .review-item {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .tiny-button {
+      border: 0;
+      border-radius: 999px;
+      height: 28px;
+      padding: 0 10px;
+      background: #fff;
+      color: var(--amber);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    @media (max-width: 1180px) {
+      .app {
+        grid-template-columns: 220px minmax(0, 1fr);
+      }
+
+      .inspector {
+        display: none;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .app {
+        display: block;
+      }
+
+      .sidebar {
+        min-height: auto;
+      }
+
+      .main {
+        min-height: 100vh;
+      }
+
+      .workspace,
+      .status-row,
+      .timeline {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">D</div>
+        <div>
+          <div class="brand-title">DesignOS</div>
+          <div class="project-meta">设计项目智能工作台</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">最近项目</div>
+        <div class="project-list">
+          <button class="project-item active">
+            <div class="project-title">618 会场转化提升</div>
+            <div class="project-meta"><span>设计中</span><span>12 已确认 · 4 待确认</span></div>
+          </button>
+          <button class="project-item">
+            <div class="project-title">会员频道改版</div>
+            <div class="project-meta"><span>设计前</span><span>6 已确认 · 2 待确认</span></div>
+          </button>
+          <button class="project-item">
+            <div class="project-title">搜索结果页优化</div>
+            <div class="project-meta"><span>复盘中</span><span>21 已确认 · 1 待确认</span></div>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">全局模块</div>
+        <div class="project-list">
+          <button class="project-item">
+            <div class="project-title">需求管理</div>
+            <div class="project-meta"><span>需求输入与状态</span><span>↗</span></div>
+          </button>
+          <button class="project-item">
+            <div class="project-title">会议 / 群聊</div>
+            <div class="project-meta"><span>记录、总结、记忆候选</span><span>↗</span></div>
+          </button>
+          <button class="project-item">
+            <div class="project-title">竞品库 / 资产库</div>
+            <div class="project-meta"><span>资料沉淀与工具来源</span><span>↗</span></div>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label">团队空间</div>
+        <div class="project-list">
+          <button class="project-item">
+            <div class="project-title">交易体验组</div>
+            <div class="project-meta"><span>9 个项目</span><span>34 条团队记忆</span></div>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="primary-button">新建项目</button>
+        <button class="ghost-button">导入群聊 / 会议</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <div class="crumb">交易体验组 / 618 会场转化提升</div>
+          <h1>项目智能工作台</h1>
+        </div>
+        <div class="phase-strip">
+          <div class="phase">设计前<span>分析 / 策略</span></div>
+          <div class="phase active">设计中<span>协作 / 验证</span></div>
+          <div class="phase">设计后<span>审核 / 回收</span></div>
+        </div>
+      </div>
+
+      <section class="status-row">
+        <div class="metric">
+          <div class="metric-label">当前阶段</div>
+          <div class="metric-value">目标校准</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">待确认事项</div>
+          <div class="metric-value">4</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">项目记忆</div>
+          <div class="metric-value">12</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">工具运行</div>
+          <div class="metric-value">8</div>
+        </div>
+      </section>
+
+      <section class="process-panel">
+        <div class="panel-head" style="padding: 0 0 12px; border-bottom: 0;">
+          <div>
+            <div class="panel-title">项目过程</div>
+            <div class="panel-subtitle">独立展示会议、群聊、工具运行和确认记录，避免打断对话阅读。</div>
+          </div>
+          <div class="pill">最近 7 天</div>
+        </div>
+        <div class="timeline">
+          <div class="event active">
+            <div class="event-title">会议总结已生成</div>
+            <div class="event-desc">识别出 2 个决策、1 个风险、3 个行动项。</div>
+          </div>
+          <div class="event">
+            <div class="event-title">竞品分析完成</div>
+            <div class="event-desc">3 个来源被引用，1 条结论待确认。</div>
+          </div>
+          <div class="event">
+            <div class="event-title">群聊记录已导入</div>
+            <div class="event-desc">新增业务约束：运营位不可下移。</div>
+          </div>
+          <div class="event">
+            <div class="event-title">业务方画像召回</div>
+            <div class="event-desc">历史项目显示其常关注转化和上线节奏。</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <div class="conversation">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">项目 AI 助手</div>
+              <div class="panel-subtitle">通过对话调用工具，并把有效结果沉淀为项目记忆。</div>
+            </div>
+            <div class="pill blue">已读取项目上下文</div>
+          </div>
+
+          <div class="messages">
+            <div class="message">
+              <div class="avatar ai">AI</div>
+              <div class="bubble">
+                已整理当前项目上下文。业务方历史上更关注转化率和会场露出效率，本次会议中新增了“首屏利益点必须更明确”的约束，建议先对齐验收目标。
+              </div>
+            </div>
+
+            <div class="message">
+              <div class="avatar user">我</div>
+              <div class="bubble">
+                帮我基于当前项目记忆，查一下类似历史案例和竞品参考，然后给一版设计策略。
+              </div>
+            </div>
+
+            <div class="message">
+              <div class="avatar ai">AI</div>
+              <div class="bubble">
+                已调用 <strong>历史案例查询</strong>、<strong>竞品分析</strong> 和 <strong>设计策略推荐</strong>。下面是可以先确认的结果。
+                <div class="tool-result">
+                  <div class="mini-result blue">历史案例：去年大促会场首屏改版后，点击率提升集中在利益表达区。</div>
+                  <div class="mini-result green">竞品参考：同类页面普遍把券、补贴、限时氛围合并为一个决策区。</div>
+                  <div class="mini-result amber">策略建议：先验证首屏利益点结构，再扩展视觉氛围和模块动效。</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="composer">
+        <div class="tool-tabs">
+          <button class="tool-tab">＋</button>
+          <button class="tool-tab primary">⚡ 快速</button>
+          <button class="tool-tab">用研分析</button>
+          <button class="tool-tab">竞品分析</button>
+          <button class="tool-tab">历史案例</button>
+          <button class="tool-tab">设计策略</button>
+          <button class="tool-tab">原型生成</button>
+          <button class="tool-tab">规范审核</button>
+          <button class="tool-tab">更多</button>
+        </div>
+        <div class="composer-row">
+          <textarea>继续帮我把这版策略改成更适合设计评审会的表达，并标出哪些结论需要人工确认。</textarea>
+          <button class="send">↗</button>
+        </div>
+      </section>
+    </main>
+
+    <aside class="inspector">
+      <section class="module-block">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">项目资料入口</div>
+            <div class="panel-subtitle">原有模块不会删除，会作为项目资料和工具来源保留。</div>
+          </div>
+        </div>
+        <div class="module-list">
+          <div class="module-link">
+            <div>
+              <div class="module-name">需求管理</div>
+              <div class="module-desc">需求输入、状态、变更和评论。</div>
+            </div>
+            <div class="pill">打开</div>
+          </div>
+          <div class="module-link">
+            <div>
+              <div class="module-name">会议记录</div>
+              <div class="module-desc">会议转写、总结和记忆候选。</div>
+            </div>
+            <div class="pill">打开</div>
+          </div>
+          <div class="module-link">
+            <div>
+              <div class="module-name">竞品库 / 资产库</div>
+              <div class="module-desc">作为工具检索和 AI 引用来源。</div>
+            </div>
+            <div class="pill">打开</div>
+          </div>
+          <div class="module-link">
+            <div>
+              <div class="module-name">任务看板 / 仪表盘</div>
+              <div class="module-desc">保留为项目管理和团队视图。</div>
+            </div>
+            <div class="pill">打开</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="memory-block">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">记忆系统</div>
+            <div class="panel-subtitle">12 条为已确认项目记忆，4 条待确认不计入共享记忆。</div>
+          </div>
+        </div>
+        <div class="memory-tabs">
+          <div class="memory-tab">个人</div>
+          <div class="memory-tab active">项目</div>
+          <div class="memory-tab">团队</div>
+        </div>
+        <div class="memory-list">
+          <div class="memory-item">
+            <strong>最新添加 · 已确认决策</strong>
+            首屏优先表达补贴利益，不新增复杂动效。
+          </div>
+          <div class="memory-item">
+            <strong>最新添加 · 中期约束</strong>
+            运营位顺序暂不调整，先做视觉层级优化。
+          </div>
+          <div class="memory-item">
+            <strong>历史召回 · 业务方偏好</strong>
+            倾向用数据目标推动方案选择。
+          </div>
+        </div>
+      </section>
+
+      <section class="review-block">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">待确认</div>
+            <div class="panel-subtitle">AI 结论进入共享前需要确认。</div>
+          </div>
+          <div class="pill">4 项</div>
+        </div>
+        <div class="memory-list">
+          <div class="review-item">
+            <strong>候选团队记忆</strong>
+            大促会场类项目应先验证首屏利益表达，再扩展视觉氛围。
+            <div class="actions">
+              <button class="tiny-button">确认</button>
+              <button class="tiny-button">拒绝</button>
+            </div>
+          </div>
+          <div class="review-item">
+            <strong>来源风险</strong>
+            1 条竞品素材需要确认是否可用于设计策略引用。
+            <div class="actions">
+              <button class="tiny-button">查看来源</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://designos/schemas/decision-state.schema.json",
+  "title": "DecisionStateDraft",
+  "description": "LLM 对单个 eligible decision node 的语义判断。系统字段由后端补充。",
+  "x-runtime-authority": "backend/src/modules/research/domain/researchSchemas.ts#decisionStateDraftSchema",
+  "type": "object",
+  "required": ["node_key", "state", "reason"],
+  "additionalProperties": false,
+  "properties": {
+    "node_key": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "state": {
+      "type": "string",
+      "enum": ["satisfied", "need_clarify", "need_execute", "need_annotate", "need_approval", "blocked"]
+    },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}

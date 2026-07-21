@@ -4,7 +4,8 @@ import jwt, { Secret } from 'jsonwebtoken';
 import { z } from 'zod';
 import { query } from '../utils/db';
 import { config } from '../config';
-import { userRoleSchema, validateInput } from '../utils/validation';
+import { authRateLimiter } from '../middleware/rateLimit';
+import { validateInput } from '../utils/validation';
 
 const router = Router();
 
@@ -13,7 +14,7 @@ const registerSchema = z.object({
   email: z.string().trim().email().max(100),
   password: z.string().min(6).max(128),
   displayName: z.string().trim().min(1).max(100),
-  role: userRoleSchema,
+  role: z.literal('requester').optional(),
 });
 
 const loginSchema = z.object({
@@ -22,12 +23,13 @@ const loginSchema = z.object({
 });
 
 // Register
-router.post('/register', async (req, res) => {
+router.post('/register', authRateLimiter, async (req, res) => {
   try {
     const parsed = validateInput(registerSchema.safeParse(req.body), res);
     if (!parsed) return;
 
-    const { username, email, password, displayName, role } = parsed;
+    const { username, email, password, displayName } = parsed;
+    const role = 'requester';
 
     const existing = await query('SELECT id FROM users WHERE username = $1 OR email = $2', [username, email]);
     if (existing.rows.length > 0) {
@@ -59,7 +61,7 @@ router.post('/register', async (req, res) => {
 });
 
 // Login
-router.post('/login', async (req, res) => {
+router.post('/login', authRateLimiter, async (req, res) => {
   try {
     const parsed = validateInput(loginSchema.safeParse(req.body), res);
     if (!parsed) return;

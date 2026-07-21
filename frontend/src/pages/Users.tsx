@@ -15,7 +15,9 @@ const Users: React.FC = () => {
   const queryClient = useQueryClient();
   const [editModal, setEditModal] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [leaderOptions, setLeaderOptions] = useState<{ value: string; label: string }[]>([]);
   const [form] = Form.useForm();
+  const watchedRole = Form.useWatch('role', form);
 
   const { data: users, isLoading } = useQuery({
     queryKey: ['users'],
@@ -24,7 +26,7 @@ const Users: React.FC = () => {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: any }) => api.patch(`/users/${id}`, data),
-    onSuccess: () => { message.success('用户更新成功'); setEditModal(false); queryClient.invalidateQueries({ queryKey: ['users'] }); },
+    onSuccess: () => { message.success('用户更新成功'); setEditModal(false); setLeaderOptions([]); queryClient.invalidateQueries({ queryKey: ['users'] }); },
   });
 
   const columns = [
@@ -37,6 +39,16 @@ const Users: React.FC = () => {
         const rc = roleConfig[role] || roleConfig.requester;
         return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full" style={{ backgroundColor: rc.bg, color: rc.color }}>{rc.label}</span>;
       },
+    },
+    {
+      title: '归属Leader',
+      dataIndex: 'design_leader_name',
+      key: 'design_leader',
+      render: (_: string, record: any) => (
+        record.role === 'designer'
+          ? <span className="text-[13px] text-[#1d1d1f]">{record.design_leader_name || '未配置'}</span>
+          : <span className="text-[13px] text-[#aeaeb2]">-</span>
+      ),
     },
     {
       title: '标签', dataIndex: 'tags', key: 'tags',
@@ -59,11 +71,35 @@ const Users: React.FC = () => {
     {
       title: '操作', key: 'action',
       render: (_: any, record: any) => (
-        <Button icon={<EditOutlined />} onClick={() => { setSelectedUser(record); form.setFieldsValue(record); setEditModal(true); }}
-          className="!rounded-full !h-7 !px-3 !text-[12px] !font-medium !border-[rgba(0,0,0,0.08)] hover:!border-[#4c1d95] hover:!text-[#4c1d95]">编辑</Button>
+        <Button icon={<EditOutlined />} onClick={() => openEditModal(record)}
+          className="btn-ghost !h-7 !px-3 !text-[12px]">编辑</Button>
       ),
     },
   ];
+
+  const searchLeaders = async (keyword: string) => {
+    if (!keyword.trim()) return [];
+    const res = await api.get(`/users/by-role/design_leader?search=${encodeURIComponent(keyword.trim())}`);
+    return res.data.data.map((u: any) => ({ value: u.id, label: `${u.display_name}${u.tags ? ` (${u.tags.join(', ')})` : ''}` }));
+  };
+
+  const openEditModal = (record: any) => {
+    setSelectedUser(record);
+    setLeaderOptions(record.design_leader_id ? [{ value: record.design_leader_id, label: record.design_leader_name }] : []);
+    form.setFieldsValue({
+      ...record,
+      designLeaderId: record.design_leader_id,
+    });
+    setEditModal(true);
+  };
+
+  const handleUpdateUser = (values: any) => {
+    const payload = { ...values };
+    if (payload.role !== 'designer') {
+      delete payload.designLeaderId;
+    }
+    updateMutation.mutate({ id: selectedUser.id, data: payload });
+  };
 
   return (
     <div className="animate-fade-in">
@@ -77,8 +113,8 @@ const Users: React.FC = () => {
       </div>
 
       <Modal title={<span className="text-[15px] font-semibold text-[#1d1d1f]">编辑用户</span>}
-        open={editModal} onCancel={() => setEditModal(false)} onOk={() => form.submit()} confirmLoading={updateMutation.isPending}>
-        <Form form={form} onFinish={(values) => updateMutation.mutate({ id: selectedUser.id, data: values })} layout="vertical" className="mt-4">
+        open={editModal} onCancel={() => { setEditModal(false); setLeaderOptions([]); }} onOk={() => form.submit()} confirmLoading={updateMutation.isPending}>
+        <Form form={form} onFinish={handleUpdateUser} layout="vertical" className="mt-4">
           <Form.Item name="display_name" label={<span className="text-[13px] font-medium text-[#1d1d1f]">显示名称</span>}>
             <Input className="input-apple" />
           </Form.Item>
@@ -88,6 +124,15 @@ const Users: React.FC = () => {
               { value: 'designer', label: '设计师' }, { value: 'design_leader', label: '设计Leader' },
             ]} className="!rounded-xl" />
           </Form.Item>
+          {watchedRole === 'designer' && (
+            <Form.Item name="designLeaderId" label={<span className="text-[13px] font-medium text-[#1d1d1f]">归属设计Leader</span>} rules={[{ required: true, message: '请选择归属设计Leader' }]}>
+              <Select showSearch filterOption={false} placeholder="输入姓名搜索"
+                onSearch={async (value) => { setLeaderOptions(await searchLeaders(value)); }}
+                options={leaderOptions}
+                notFoundContent="请输入关键词搜索"
+                className="!rounded-xl" />
+            </Form.Item>
+          )}
           <Form.Item name="tags" label={<span className="text-[13px] font-medium text-[#1d1d1f]">标签</span>}>
             <Select mode="tags" placeholder="输入标签" className="!rounded-xl" />
           </Form.Item>

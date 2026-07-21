@@ -1,0 +1,1258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DesignOS IA Interactive Demo</title>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --surface-2: #fbfbfd;
+      --muted: #f0f1f4;
+      --line: rgba(0,0,0,0.07);
+      --line-strong: rgba(0,0,0,0.12);
+      --text: #1d1d1f;
+      --text-2: #686872;
+      --text-3: #9696a0;
+      --accent: #5e5ce6;
+      --accent-soft: rgba(94,92,230,0.11);
+      --green: #0f766e;
+      --green-soft: rgba(15,118,110,0.1);
+      --gold: #b45309;
+      --gold-soft: rgba(180,83,9,0.1);
+      --red: #c2410c;
+      --red-soft: rgba(194,65,12,0.1);
+      --shadow: 0 18px 60px rgba(0,0,0,0.08);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      letter-spacing: 0;
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr);
+      height: 100vh;
+      min-height: 720px;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--line);
+      background: rgba(255,255,255,0.72);
+      backdrop-filter: blur(30px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 64px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 32px;
+      height: 32px;
+      place-items: center;
+      border-radius: 10px;
+      background: #1d1d1f;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .brand strong {
+      display: block;
+      font-size: 15px;
+      line-height: 1.1;
+    }
+
+    .brand span {
+      display: block;
+      margin-top: 2px;
+      color: var(--text-3);
+      font-size: 11px;
+    }
+
+    .nav {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 3px;
+      min-height: 0;
+      padding: 12px;
+      overflow-y: auto;
+    }
+
+    .nav-section {
+      margin: 10px 8px 5px;
+      color: var(--text-3);
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .nav button {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) auto;
+      align-items: center;
+      width: 100%;
+      min-height: 40px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--text-2);
+      text-align: left;
+      transition: background .18s ease, color .18s ease, transform .18s ease;
+    }
+
+    .nav button:hover,
+    .nav button.active {
+      background: var(--muted);
+      color: var(--text);
+    }
+
+    .nav-dot {
+      width: 8px;
+      height: 8px;
+      justify-self: center;
+      border-radius: 999px;
+      background: currentColor;
+      opacity: .48;
+    }
+
+    .nav label {
+      min-width: 0;
+      overflow: hidden;
+      font-size: 13px;
+      font-weight: 650;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .nav small {
+      margin-right: 10px;
+      color: var(--text-3);
+      font-size: 11px;
+    }
+
+    .user {
+      margin: 12px;
+      padding: 12px;
+      border-top: 1px solid var(--line);
+      color: var(--text-2);
+      font-size: 12px;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-rows: 64px minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(245,245,247,.84);
+      backdrop-filter: blur(30px);
+    }
+
+    .topbar h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 720;
+    }
+
+    .topbar p {
+      margin: 2px 0 0;
+      color: var(--text-2);
+      font-size: 12px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: var(--muted);
+      color: var(--text-2);
+      padding: 0 10px;
+      font-size: 12px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .pill.accent {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .pill.green {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .pill.gold {
+      background: var(--gold-soft);
+      color: var(--gold);
+    }
+
+    .pill.red {
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    .content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      min-height: 0;
+      padding: 18px;
+      gap: 18px;
+      overflow: hidden;
+    }
+
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(0,0,0,.03);
+    }
+
+    .project-head {
+      display: grid;
+      grid-template-columns: minmax(0,1fr) 240px;
+      overflow: hidden;
+    }
+
+    .project-title {
+      padding: 22px;
+    }
+
+    .project-title h2 {
+      margin: 10px 0 0;
+      font-size: 28px;
+      line-height: 1.14;
+      letter-spacing: 0;
+    }
+
+    .project-title p {
+      max-width: 720px;
+      margin: 8px 0 0;
+      color: var(--text-2);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .project-stage {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+      border-left: 1px solid var(--line);
+      background: var(--surface-2);
+      padding: 18px;
+    }
+
+    .stage-line {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .stage {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface);
+      padding: 9px;
+      color: var(--text-2);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .stage.active {
+      border-color: rgba(94,92,230,.36);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 3px;
+      min-height: 44px;
+      padding: 4px;
+      overflow-x: auto;
+    }
+
+    .tabs button {
+      min-width: max-content;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--text-2);
+      padding: 0 13px;
+      font-size: 13px;
+      font-weight: 700;
+      transition: background .18s ease, color .18s ease;
+    }
+
+    .tabs button.active,
+    .tabs button:hover {
+      background: var(--muted);
+      color: var(--text);
+    }
+
+    .work-area {
+      min-height: 0;
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .ai-dock {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 22px;
+      background: rgba(255,255,255,.86);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(24px);
+    }
+
+    .ai-dock label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text-3);
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .ai-dock input {
+      width: 100%;
+      min-height: 38px;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+    }
+
+    .dock-tools {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+      overflow-x: auto;
+    }
+
+    .view {
+      display: none;
+      animation: fadeIn .22s ease;
+    }
+
+    .view.active {
+      display: block;
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 14px;
+    }
+
+    .section {
+      padding: 18px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .section p {
+      margin: 4px 0 0;
+      color: var(--text-2);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .metric {
+      border-radius: 13px;
+      background: var(--surface-2);
+      padding: 12px;
+    }
+
+    .metric span {
+      display: block;
+      color: var(--text-3);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .metric strong {
+      display: block;
+      margin-top: 6px;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    .flow {
+      display: grid;
+      gap: 10px;
+    }
+
+    .flow-step {
+      display: grid;
+      grid-template-columns: 30px minmax(0,1fr) auto;
+      align-items: center;
+      gap: 10px;
+      border-radius: 14px;
+      background: var(--surface-2);
+      padding: 11px;
+      transition: transform .18s ease, background .18s ease;
+    }
+
+    .flow-step:hover {
+      background: var(--muted);
+      transform: translateY(-1px);
+    }
+
+    .node {
+      display: grid;
+      width: 30px;
+      height: 30px;
+      place-items: center;
+      border-radius: 10px;
+      background: #1d1d1f;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .flow-step strong,
+    .task strong,
+    .memory-item strong {
+      display: block;
+      min-width: 0;
+      overflow: hidden;
+      font-size: 13px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .flow-step span,
+    .task span,
+    .memory-item span {
+      display: block;
+      margin-top: 3px;
+      color: var(--text-2);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .task-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .task {
+      display: grid;
+      grid-template-columns: minmax(0,1fr) auto;
+      gap: 10px;
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      padding: 13px;
+      text-align: left;
+      transition: background .18s ease, border .18s ease, transform .18s ease;
+    }
+
+    .task:hover,
+    .task.selected {
+      border-color: rgba(94,92,230,.38);
+      background: var(--surface-2);
+      transform: translateY(-1px);
+    }
+
+    .memory-lanes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .lane {
+      min-height: 320px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      padding: 12px;
+    }
+
+    .lane h4 {
+      margin: 0 0 10px;
+      font-size: 13px;
+    }
+
+    .memory-item {
+      margin-bottom: 8px;
+      border-radius: 13px;
+      background: var(--surface-2);
+      padding: 11px;
+    }
+
+    .connector {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      color: var(--text-3);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .chat-shell {
+      display: grid;
+      min-height: 470px;
+      grid-template-rows: minmax(0,1fr) auto;
+    }
+
+    .messages {
+      display: grid;
+      align-content: start;
+      gap: 12px;
+      min-height: 0;
+      padding: 18px;
+      overflow: auto;
+    }
+
+    .bubble {
+      max-width: 74%;
+      border-radius: 18px;
+      padding: 12px 14px;
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .bubble.assistant {
+      border-top-left-radius: 6px;
+      background: var(--surface-2);
+    }
+
+    .bubble.user {
+      justify-self: end;
+      border-top-right-radius: 6px;
+      background: #1d1d1f;
+      color: #fff;
+    }
+
+    .composer {
+      margin: 0 18px 18px;
+      border: 1px solid var(--line-strong);
+      border-radius: 22px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      padding: 12px;
+    }
+
+    .composer input {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .tool-strip {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      overflow-x: auto;
+    }
+
+    .tool-strip button,
+    .primary-btn,
+    .ghost-btn {
+      min-height: 34px;
+      border-radius: 999px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 720;
+      white-space: nowrap;
+    }
+
+    .tool-strip button,
+    .ghost-btn {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text-2);
+    }
+
+    .tool-strip button:hover,
+    .ghost-btn:hover {
+      border-color: var(--line-strong);
+      background: var(--muted);
+      color: var(--text);
+    }
+
+    .primary-btn {
+      border: 0;
+      background: #1d1d1f;
+      color: #fff;
+    }
+
+    .resource-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .resource {
+      min-height: 112px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface);
+      padding: 13px;
+      text-align: left;
+    }
+
+    .leader-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .person-row {
+      display: grid;
+      grid-template-columns: 36px minmax(0,1fr) auto;
+      align-items: center;
+      gap: 10px;
+      border-radius: 13px;
+      background: var(--surface-2);
+      padding: 10px;
+    }
+
+    .avatar {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .inspector {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .inspector-scroll {
+      display: grid;
+      gap: 14px;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    .inspector .panel {
+      padding: 15px;
+    }
+
+    .mini-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .mini {
+      border-radius: 12px;
+      background: var(--surface-2);
+      padding: 10px;
+    }
+
+    .mini strong {
+      display: block;
+      font-size: 12px;
+    }
+
+    .mini span {
+      display: block;
+      margin-top: 3px;
+      color: var(--text-2);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .timeline {
+      position: relative;
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+      padding-left: 14px;
+    }
+
+    .timeline::before {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      left: 4px;
+      width: 1px;
+      background: var(--line-strong);
+      content: "";
+    }
+
+    .time-event {
+      position: relative;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .time-event::before {
+      position: absolute;
+      top: 5px;
+      left: -14px;
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--accent);
+      content: "";
+    }
+
+    .time-event span {
+      display: block;
+      color: var(--text-3);
+      font-size: 11px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 1180px) {
+      body {
+        overflow: auto;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+
+      .sidebar {
+        display: none;
+      }
+
+      .workspace {
+        min-height: 100vh;
+      }
+
+      .content {
+        grid-template-columns: 1fr;
+        overflow: visible;
+      }
+
+      .project-head,
+      .overview-grid,
+      .leader-grid,
+      .memory-lanes {
+        grid-template-columns: 1fr;
+      }
+
+      .ai-dock {
+        grid-template-columns: 1fr;
+      }
+
+      .project-stage {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">D</div>
+        <div>
+          <strong>DesignOS</strong>
+          <span>AI project workspace</span>
+        </div>
+      </div>
+      <nav class="nav" id="mainNav">
+        <div class="nav-section">Workspace</div>
+        <button class="active" data-mode="workbench"><span class="nav-dot"></span><label>工作台</label><small>12</small></button>
+        <button data-mode="project"><span class="nav-dot"></span><label>项目</label><small>8</small></button>
+        <button data-mode="requirements"><span class="nav-dot"></span><label>需求</label><small>26</small></button>
+        <div class="nav-section">AI System</div>
+        <button data-mode="tools"><span class="nav-dot"></span><label>工具</label><small>5</small></button>
+        <button data-mode="memory"><span class="nav-dot"></span><label>记忆</label><small>41</small></button>
+        <button data-mode="team"><span class="nav-dot"></span><label>团队</label><small>9</small></button>
+        <div class="nav-section">Admin</div>
+        <button data-mode="system"><span class="nav-dot"></span><label>系统</label><small></small></button>
+      </nav>
+      <div class="user">
+        <strong>何云深</strong>
+        <div>Design Leader · 负责 4 个项目</div>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <header class="topbar">
+        <div>
+          <h1 id="modeTitle">工作台</h1>
+          <p id="modeSubtitle">进入项目上下文，处理 Agent、工具与记忆待办。</p>
+        </div>
+        <div class="top-actions">
+          <span class="pill green">Agent 在线</span>
+          <span class="pill accent">已读取项目记忆</span>
+          <button class="primary-btn" id="runDemo">运行模拟用户</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <main class="main">
+          <section class="panel project-head">
+            <div class="project-title">
+              <span class="pill accent">当前项目 · 零售 APP 改版</span>
+              <h2>把项目、工具、记忆和团队治理放回同一条工作流</h2>
+              <p>这里展示新信息架构：主区域承载工作流，右侧只做上下文 Inspector；工具结果进入运行中心，记忆候选再由用户确认进入个人、项目或团队记忆。</p>
+              <div class="metric-row">
+                <div class="metric"><span>待处理</span><strong>7</strong></div>
+                <div class="metric"><span>运行中</span><strong>2</strong></div>
+                <div class="metric"><span>项目记忆</span><strong>18</strong></div>
+                <div class="metric"><span>团队候选</span><strong>4</strong></div>
+              </div>
+            </div>
+            <div class="project-stage">
+              <span class="pill">当前阶段</span>
+              <div class="stage-line">
+                <div class="stage">设计前</div>
+                <div class="stage active">设计中</div>
+                <div class="stage">设计后</div>
+              </div>
+              <button class="ghost-btn" data-open-tab="tools">查看工具运行</button>
+              <button class="ghost-btn" data-open-tab="memory">管理记忆候选</button>
+            </div>
+          </section>
+
+          <section class="panel tabs" id="projectTabs">
+            <button class="active" data-tab="overview">总览</button>
+            <button data-tab="chat">对话</button>
+            <button data-tab="tools">工具运行</button>
+            <button data-tab="memory">记忆</button>
+            <button data-tab="resources">资料</button>
+            <button data-tab="leader">Leader</button>
+          </section>
+
+          <section class="work-area">
+            <div class="view active" data-view="overview">
+              <div class="overview-grid">
+                <section class="panel section">
+                  <div class="section-head">
+                    <div>
+                      <h3>项目工作流</h3>
+                      <p>从工具调用到记忆沉淀的主路径。</p>
+                    </div>
+                    <span class="pill green">可审计</span>
+                  </div>
+                  <div class="flow">
+                    <div class="flow-step"><div class="node">1</div><div><strong>输入项目上下文</strong><span>需求、会议、设计稿和历史记忆被加载。</span></div><span class="pill">完成</span></div>
+                    <div class="flow-step"><div class="node">2</div><div><strong>运行独立工具</strong><span>模拟用户、美学量化、视觉评审、体验模型。</span></div><span class="pill green">2 运行中</span></div>
+                    <div class="flow-step"><div class="node">3</div><div><strong>生成结果页</strong><span>结果页承载完整分析、输入和可追溯来源。</span></div><span class="pill">12 条</span></div>
+                    <div class="flow-step"><div class="node">4</div><div><strong>产生记忆候选</strong><span>用户决定写入个人、项目或忽略。</span></div><span class="pill gold">7 待确认</span></div>
+                    <div class="flow-step"><div class="node">5</div><div><strong>团队采纳</strong><span>Leader 复核后沉淀为团队可复用经验。</span></div><span class="pill accent">4 候选</span></div>
+                  </div>
+                </section>
+                <section class="panel section">
+                  <div class="section-head">
+                    <div>
+                      <h3>当前对话</h3>
+                      <p>对话和工具调用是主界面的常驻能力，不应藏在二级入口里。</p>
+                    </div>
+                  </div>
+                  <div class="messages" style="min-height: 300px; padding: 0;">
+                    <div class="bubble assistant">我已读取当前项目、个人偏好、项目记忆和最近工具结果。你可以直接提问，也可以从下方工具条启动分析。</div>
+                    <div class="bubble user">首页首屏新用户会不会觉得太复杂？</div>
+                    <div class="bubble assistant">建议先运行“模拟用户”和“美学量化”。前者看目标人群反馈，后者检查 ROI、视觉层级和注意力分布。</div>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <div class="view" data-view="chat">
+              <section class="panel chat-shell">
+                <div class="messages">
+                  <div class="bubble assistant">已进入“零售 APP 改版”上下文。我可以查询项目记忆、解释工具结果，或基于当前设计稿发起分析。</div>
+                  <div class="bubble user">帮我看一下首页首屏对于新用户是否太复杂。</div>
+                  <div class="bubble assistant">建议先运行“模拟用户”和“美学量化”。模拟用户会给出人群反馈，美学量化会检查层级、注意力和 ROI。</div>
+                </div>
+                <div class="composer">
+                  <input value="查询项目记忆，或选择下方工具发起分析" aria-label="composer" />
+                  <div class="tool-strip">
+                    <button data-open-tab="tools">模拟用户</button>
+                    <button data-open-tab="tools">美学量化</button>
+                    <button data-open-tab="tools">视觉评审</button>
+                    <button data-open-tab="tools">体验模型</button>
+                    <button data-open-tab="memory">查询记忆</button>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div class="view" data-view="tools">
+              <section class="panel section">
+                <div class="section-head">
+                  <div>
+                    <h3>工具运行中心</h3>
+                    <p>工具以用户语言展示，内部命令只进入技术元信息。</p>
+                  </div>
+                  <button class="primary-btn" id="completeTask">推进运行状态</button>
+                </div>
+                <div class="task-list" id="toolTasks">
+                  <button class="task selected" data-inspector="persona"><div><strong>模拟用户</strong><span>目标用户对首页首屏的反馈与分歧。</span></div><span class="pill gold">待处理记忆 2</span></button>
+                  <button class="task" data-inspector="aesthetic"><div><strong>美学量化</strong><span>ROI、注意力、布局和颜色对比分析。</span></div><span class="pill green" id="aestheticStatus">运行中</span></button>
+                  <button class="task" data-inspector="vision"><div><strong>视觉评审</strong><span>视觉层级、可读性和行动点。</span></div><span class="pill">已完成</span></button>
+                  <button class="task" data-inspector="experience"><div><strong>体验模型评估</strong><span>认知负担、任务路径和决策摩擦。</span></div><span class="pill red">失败 1</span></button>
+                </div>
+              </section>
+            </div>
+
+            <div class="view" data-view="memory">
+              <section class="panel section">
+                <div class="section-head">
+                  <div>
+                    <h3>记忆流转</h3>
+                    <p>候选不会自动进入长期记忆；用户确认后才写入，团队记忆需要二次采纳。</p>
+                  </div>
+                  <span class="pill gold">7 待确认</span>
+                </div>
+                <div class="memory-lanes">
+                  <div class="lane">
+                    <h4>个人记忆</h4>
+                    <div class="memory-item"><strong>用户偏好</strong><span>偏好先看低保真路径，再看视觉细节。</span></div>
+                    <div class="memory-item"><strong>工具使用习惯</strong><span>模拟用户结果常用于方案早期。</span></div>
+                    <div class="connector">确认后可提升</div>
+                  </div>
+                  <div class="lane">
+                    <h4>项目记忆</h4>
+                    <div class="memory-item"><strong>首页策略</strong><span>新用户首屏优先降低入口数量。</span></div>
+                    <div class="memory-item"><strong>风险</strong><span>营销卡片过密会压低主任务理解。</span></div>
+                    <div class="connector">Leader 复核</div>
+                  </div>
+                  <div class="lane">
+                    <h4>团队记忆</h4>
+                    <div class="memory-item"><strong>可复用经验</strong><span>首屏复杂度评审应同时看人群反馈和 ROI。</span></div>
+                    <div class="memory-item"><strong>方法</strong><span>设计前用模拟用户，设计中用视觉评审。</span></div>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div class="view" data-view="resources">
+              <section class="panel section">
+                <div class="section-head">
+                  <div>
+                    <h3>项目资料</h3>
+                    <p>只看当前项目相关来源；跨项目管理回到全局入口。</p>
+                  </div>
+                </div>
+                <div class="resource-grid">
+                  <button class="resource"><strong>需求</strong><p>6 条关联需求，2 条高优先级。</p></button>
+                  <button class="resource"><strong>会议</strong><p>3 场项目会议，1 场已生成记忆候选。</p></button>
+                  <button class="resource"><strong>工具结果</strong><p>12 条分析结果，7 条待确认。</p></button>
+                  <button class="resource"><strong>竞品</strong><p>4 个竞品样本可引用。</p></button>
+                  <button class="resource"><strong>资产</strong><p>8 个设计稿和素材。</p></button>
+                  <button class="resource"><strong>复盘</strong><p>阶段总结尚未生成。</p></button>
+                </div>
+              </section>
+            </div>
+
+            <div class="view" data-view="leader">
+              <section class="panel section">
+                <div class="section-head">
+                  <div>
+                    <h3>Leader 团队视图</h3>
+                    <p>从人、项目、记忆贡献三个维度看团队状态。</p>
+                  </div>
+                  <span class="pill accent">团队治理</span>
+                </div>
+                <div class="leader-grid">
+                  <div class="task-list">
+                    <div class="person-row"><div class="avatar">L</div><div><strong>林设计师</strong><span>3 项目 · 12 条记忆贡献</span></div><span class="pill green">正常</span></div>
+                    <div class="person-row"><div class="avatar">C</div><div><strong>陈设计师</strong><span>2 项目 · 4 个待确认</span></div><span class="pill gold">待处理</span></div>
+                    <div class="person-row"><div class="avatar">W</div><div><strong>王设计师</strong><span>1 项目 · 工具失败 1</span></div><span class="pill red">关注</span></div>
+                  </div>
+                  <div class="flow">
+                    <div class="flow-step"><div class="node">A</div><div><strong>团队候选池</strong><span>4 条项目经验可采纳。</span></div><span class="pill gold">待采纳</span></div>
+                    <div class="flow-step"><div class="node">B</div><div><strong>风险项目</strong><span>1 个项目连续出现体验风险。</span></div><span class="pill red">关注</span></div>
+                    <div class="flow-step"><div class="node">C</div><div><strong>方法复用</strong><span>3 条团队记忆被近期项目引用。</span></div><span class="pill green">有效</span></div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </section>
+
+          <section class="ai-dock" aria-label="主对话与工具调用">
+            <div>
+              <label>项目对话 / 工具调用</label>
+              <input value="询问项目问题，或直接点击工具发起分析" aria-label="主界面对话输入框" />
+              <div class="dock-tools tool-strip">
+                <button data-open-tab="tools" data-inspector="persona">模拟用户</button>
+                <button data-open-tab="tools" data-inspector="aesthetic">美学量化</button>
+                <button data-open-tab="tools" data-inspector="vision">视觉评审</button>
+                <button data-open-tab="tools" data-inspector="experience">体验模型</button>
+                <button data-open-tab="memory">查询记忆</button>
+              </div>
+            </div>
+            <button class="primary-btn" data-open-tab="chat">发送</button>
+          </section>
+        </main>
+
+        <aside class="inspector">
+          <div class="inspector-scroll">
+            <section class="panel" id="inspectorPanel">
+              <span class="pill accent">Inspector</span>
+              <h3 id="inspectorTitle">模拟用户结果待确认</h3>
+              <p id="inspectorText">该工具已完成分析，生成 2 条个人记忆候选。用户可以确认写入个人记忆，也可以改写入项目记忆或忽略。</p>
+              <div class="mini-list" id="inspectorList">
+                <div class="mini"><strong>候选记忆</strong><span>偏好先看低保真路径，再看视觉细节。</span></div>
+                <div class="mini"><strong>候选记忆</strong><span>新用户首屏入口数量应控制在 3 个以内。</span></div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <div class="section-head">
+                <div>
+                  <h3>Agent 状态</h3>
+                  <p>只显示当前上下文，不承载完整功能入口。</p>
+                </div>
+              </div>
+              <div class="mini-list">
+                <div class="mini"><strong>个人 Agent</strong><span>已读取当前项目、个人偏好和最近工具结果。</span></div>
+                <div class="mini"><strong>工具 Agent</strong><span>2 个任务运行中，1 个任务需要处理失败原因。</span></div>
+                <div class="mini"><strong>记忆 Agent</strong><span>7 条候选等待确认，4 条团队候选等待采纳。</span></div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <h3>记忆时间线</h3>
+              <div class="timeline">
+                <div class="time-event">模拟用户生成候选<span>10:46 · 工具结果</span></div>
+                <div class="time-event">用户确认写入项目记忆<span>10:52 · 人工确认</span></div>
+                <div class="time-event">Leader 提升为团队候选<span>11:07 · 二次治理</span></div>
+                <div class="time-event">AI 回答引用该记忆<span>11:20 · 项目对话</span></div>
+              </div>
+            </section>
+
+            <section class="panel">
+              <h3>当前页面规则</h3>
+              <div class="mini-list">
+                <div class="mini"><strong>主区域</strong><span>承载工作流、工具过程、结果和记忆治理。</span></div>
+                <div class="mini"><strong>右侧栏</strong><span>只做上下文摘要和当前动作。</span></div>
+                <div class="mini"><strong>左侧栏</strong><span>按工作空间组织，不再平铺所有后台模块。</span></div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const modeCopy = {
+      workbench: ['工作台', '进入项目上下文，处理 Agent、工具与记忆待办。'],
+      project: ['项目', '项目列表与项目详情是 DesignOS 的主工作对象。'],
+      requirements: ['需求', '跨项目需求管理保留为全局入口，项目内只看关联需求。'],
+      tools: ['工具', '工具库、运行中心和历史结果从项目上下文中进入。'],
+      memory: ['记忆', '个人、项目、团队记忆分层治理。'],
+      team: ['团队', 'Leader 查看人员、项目负载和团队知识沉淀。'],
+      system: ['系统', '需求定义、Skill、用户和配置能力集中管理。']
+    };
+
+    const inspector = {
+      persona: {
+        title: '模拟用户结果待确认',
+        text: '该工具已完成分析，生成 2 条个人记忆候选。用户可以确认写入个人记忆，也可以改写入项目记忆或忽略。',
+        items: [
+          ['候选记忆', '偏好先看低保真路径，再看视觉细节。'],
+          ['候选记忆', '新用户首屏入口数量应控制在 3 个以内。']
+        ]
+      },
+      aesthetic: {
+        title: '美学量化运行中',
+        text: '任务正在分析 ROI、视觉层级、注意力热区和前景背景关系。完成后会进入工具结果页。',
+        items: [
+          ['阶段', '输入解析完成，正在计算注意力启发式指标。'],
+          ['下一步', '生成结果页，并提炼项目记忆候选。']
+        ]
+      },
+      vision: {
+        title: '视觉评审已完成',
+        text: '视觉评审发现首屏行动点过多，建议把二级入口移动到次屏。',
+        items: [
+          ['结果', '主行动按钮识别度正常。'],
+          ['风险', '促销卡片与搜索入口竞争注意力。']
+        ]
+      },
+      experience: {
+        title: '体验模型评估失败',
+        text: '任务输入缺少完整链路描述。可以从结果页重新运行，或补充目标任务和用户场景。',
+        items: [
+          ['失败原因', '缺少任务路径。'],
+          ['建议', '补充用户目标、起点、关键决策和成功标准。']
+        ]
+      },
+      team: {
+        title: '团队记忆候选',
+        text: '项目记忆经过提升后进入团队候选池，需要 Leader 二次确认后才成为团队记忆。',
+        items: [
+          ['候选', '首屏复杂度评审应同时看人群反馈和 ROI。'],
+          ['候选', '设计中期应结合视觉评审和体验模型评估。']
+        ]
+      }
+    };
+
+    function setActiveTab(tab) {
+      document.querySelectorAll('#projectTabs button').forEach((button) => {
+        button.classList.toggle('active', button.dataset.tab === tab);
+      });
+      document.querySelectorAll('.view').forEach((view) => {
+        view.classList.toggle('active', view.dataset.view === tab);
+      });
+    }
+
+    function setInspector(key) {
+      const data = inspector[key] || inspector.persona;
+      document.getElementById('inspectorTitle').textContent = data.title;
+      document.getElementById('inspectorText').textContent = data.text;
+      document.getElementById('inspectorList').innerHTML = data.items
+        .map(([title, text]) => `<div class="mini"><strong>${title}</strong><span>${text}</span></div>`)
+        .join('');
+      document.querySelectorAll('.task').forEach((task) => {
+        task.classList.toggle('selected', task.dataset.inspector === key);
+      });
+    }
+
+    document.getElementById('mainNav').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-mode]');
+      if (!button) return;
+      document.querySelectorAll('#mainNav button').forEach((item) => item.classList.remove('active'));
+      button.classList.add('active');
+      const [title, subtitle] = modeCopy[button.dataset.mode];
+      document.getElementById('modeTitle').textContent = title;
+      document.getElementById('modeSubtitle').textContent = subtitle;
+      if (button.dataset.mode === 'tools') setActiveTab('tools');
+      if (button.dataset.mode === 'memory') setActiveTab('memory');
+      if (button.dataset.mode === 'team') setActiveTab('leader');
+      if (button.dataset.mode === 'requirements') setActiveTab('resources');
+    });
+
+    document.getElementById('projectTabs').addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-tab]');
+      if (button) setActiveTab(button.dataset.tab);
+    });
+
+    document.body.addEventListener('click', (event) => {
+      const tabButton = event.target.closest('[data-open-tab]');
+      if (tabButton) setActiveTab(tabButton.dataset.openTab);
+
+      const taskButton = event.target.closest('[data-inspector]');
+      if (taskButton) setInspector(taskButton.dataset.inspector);
+    });
+
+    document.getElementById('runDemo').addEventListener('click', () => {
+      setActiveTab('tools');
+      setInspector('persona');
+    });
+
+    document.getElementById('completeTask').addEventListener('click', () => {
+      const status = document.getElementById('aestheticStatus');
+      status.textContent = status.textContent === '运行中' ? '待处理记忆 1' : '运行中';
+      status.classList.toggle('green');
+      status.classList.toggle('gold');
+      setInspector('aesthetic');
+    });
+  </script>
+</body>
+</html>

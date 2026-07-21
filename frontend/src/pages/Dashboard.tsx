@@ -8,8 +8,17 @@ import {
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import api from '../utils/api';
+import { useAuthStore } from '../store/auth';
+import {
+  dashboardStatusOrder,
+  getRequirementPriorityMeta,
+  getRequirementStatusMeta,
+  requirementStatusMeta,
+} from '../utils/requirementMeta';
 
 const Dashboard: React.FC = () => {
+  const { isDesignLeader } = useAuthStore();
+
   const { data: stats } = useQuery({
     queryKey: ['dashboard-stats'],
     queryFn: async () => {
@@ -21,7 +30,7 @@ const Dashboard: React.FC = () => {
   const { data: recentRequirements } = useQuery({
     queryKey: ['recent-requirements'],
     queryFn: async () => {
-      const res = await api.get('/requirements?limit=5');
+      const res = await api.get('/dashboard/recent-requirements?limit=5');
       return res.data.data;
     },
   });
@@ -46,34 +55,12 @@ const Dashboard: React.FC = () => {
       accent: '#34c759',
     },
     {
-      title: '团队成员',
+      title: isDesignLeader() ? '名下设计师' : '团队成员',
       value: stats?.totalUsers || 0,
       icon: <TeamOutlined />,
       accent: '#5856d6',
     },
   ];
-
-  const statusColors: Record<string, string> = {
-    draft: '#aeaeb2',
-    clarifying: '#4c1d95',
-    clarified: '#34c759',
-    pending_review: '#ff9f0a',
-    review_rejected: '#ff3b30',
-    full_doc_ready: '#5856d6',
-    designing: '#007aff',
-    design_review: '#ff9f0a',
-    design_rejected: '#ff3b30',
-    pending_acceptance: '#ff9f0a',
-    completed: '#34c759',
-    cancelled: '#aeaeb2',
-  };
-
-  const statusTexts: Record<string, string> = {
-    draft: '草稿', clarifying: 'AI澄清中', clarified: '已澄清',
-    pending_review: '待初审', review_rejected: '初审退回', full_doc_ready: '全周期文档就绪',
-    designing: '设计中', design_review: '设计审核中', design_rejected: '设计被退回',
-    pending_acceptance: '待验收', completed: '已完成', cancelled: '已取消',
-  };
 
   return (
     <div className="animate-fade-in">
@@ -105,7 +92,8 @@ const Dashboard: React.FC = () => {
           <div className="bg-white rounded-2xl p-5 border border-[rgba(0,0,0,0.04)] shadow-card">
             <h3 className="text-[15px] font-semibold text-[#1d1d1f] mb-5">需求状态分布</h3>
             <div className="space-y-3">
-              {Object.entries(statusTexts).filter(([k]) => !['cancelled'].includes(k)).map(([status, label]) => {
+              {dashboardStatusOrder.map((status) => {
+                const statusMeta = requirementStatusMeta[status];
                 const count = stats?.statusBreakdown?.[status] || 0;
                 const total = stats?.totalRequirements || 1;
                 const pct = Math.round((count / total) * 100);
@@ -113,15 +101,15 @@ const Dashboard: React.FC = () => {
                   <div key={status}>
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: statusColors[status] }} />
-                        <span className="text-[13px] text-[#1d1d1f] font-medium">{label}</span>
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: statusMeta.color }} />
+                        <span className="text-[13px] text-[#1d1d1f] font-medium">{statusMeta.label}</span>
                       </div>
                       <span className="text-[12px] text-[#6e6e73] font-medium tabular-nums">{count}</span>
                     </div>
                     <div className="h-1.5 bg-[#f5f5f7] rounded-full overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-700"
-                        style={{ width: `${pct}%`, backgroundColor: statusColors[status] }}
+                        style={{ width: `${pct}%`, backgroundColor: statusMeta.color }}
                       />
                     </div>
                   </div>
@@ -135,11 +123,11 @@ const Dashboard: React.FC = () => {
           <div className="bg-white rounded-2xl p-5 border border-[rgba(0,0,0,0.04)] shadow-card">
             <h3 className="text-[15px] font-semibold text-[#1d1d1f] mb-5">设计交付趋势（近6个月）</h3>
             <div className="flex items-end justify-between h-44 gap-2">
-              {stats?.monthlyStats?.map((m: any, i: number) => {
+              {stats?.monthlyStats?.map((m: any) => {
                 const maxVal = Math.max(...(stats?.monthlyStats?.map((x: any) => x.count) || [1]));
                 const height = maxVal ? (m.count / maxVal) * 100 : 0;
                 return (
-                  <div key={i} className="flex-1 flex flex-col items-center gap-2">
+                  <div key={m.month} className="flex-1 flex flex-col items-center gap-2">
                     <div className="w-full relative group/bar">
                       <div
                         className="w-full rounded-lg bg-[#1d1d1f] opacity-[0.08] group-hover/bar:opacity-[0.18] transition-all duration-300"
@@ -174,19 +162,16 @@ const Dashboard: React.FC = () => {
           className="!border-none"
           columns={[
             { title: '需求标题', dataIndex: 'title', key: 'title', render: (t: string) => <span className="font-medium text-[#1d1d1f] text-[13px]">{t}</span> },
-            { title: '状态', dataIndex: 'status', key: 'status', render: (s: string) => (
-              <Tag className="tag-pill" style={{ backgroundColor: `${statusColors[s]}12`, color: statusColors[s] }}>
-                {statusTexts[s]}
-              </Tag>
-            )},
+            { title: '状态', dataIndex: 'status', key: 'status', render: (s: string) => {
+              const status = getRequirementStatusMeta(s);
+              return (
+                <Tag className="tag-pill" style={{ backgroundColor: `${status.color}12`, color: status.color }}>
+                  {status.label}
+                </Tag>
+              );
+            }},
             { title: '优先级', dataIndex: 'priority', key: 'priority', render: (p: string) => {
-              const map: Record<string, { bg: string; color: string; label: string }> = {
-                urgent: { bg: '#ff3b3012', color: '#ff3b30', label: '紧急' },
-                high: { bg: '#ff9f0a12', color: '#ff9f0a', label: '高' },
-                medium: { bg: '#007aff12', color: '#007aff', label: '中' },
-                low: { bg: '#aeaeb212', color: '#aeaeb2', label: '低' },
-              };
-              const c = map[p] || map.medium;
+              const c = getRequirementPriorityMeta(p);
               return <span className="text-[11px] font-medium px-2 py-0.5 rounded-full" style={{ backgroundColor: c.bg, color: c.color }}>{c.label}</span>;
             }},
             { title: '需求方', dataIndex: 'requester_name', key: 'requester', render: (t: string) => <span className="text-[13px] text-[#6e6e73]">{t}</span> },

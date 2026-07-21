@@ -1,0 +1,86 @@
+# 决策节点池 · decision-graph.yaml
+#
+# 【定位】这不是"人人过 7 关"的流程/控制流,而是资深用研老师沉淀的【完备性护栏(必检清单)】。
+# 它与 skill-registry 平行,是一个"决策节点池",不是一条所有任务都必走的固定轨道。
+#
+# 【三条核心机制】
+#   1. task_type 先分流,只激活相关子集:节点靠 applies_to 声明适用于哪些 task_type;
+#      不相关的节点【压根不进入评估】(不是"评估后 skipped")。
+#      → 竞品任务不出现 D2用户访谈/D4眼动;人群研究不出现 D5竞品。
+#   2. 节点分级防漏项:tier=core 几乎所有 task_type 都激活(漏了就翻车);
+#      tier=optional 场景相关按需激活。
+#   3. 加节点不改逻辑:未来加"无障碍审查"任务,只需引入新节点声明 applies_to:[a11y_audit],
+#      不碰其它任务、不改任何编排代码。
+#
+# 【节点→能力如何对应】related_tags 只是"提示 LLM 这个节点大概率对应带这些 tag 的能力",
+#   是粗筛,【不是 if node==D5 then call X 的硬绑定】。真正的对应由 planBuilder 让 LLM 在
+#   "该节点 + tag 沾边的能力摘要"上语义精选,选中的 actor_id 再回 registry 验真。
+#   → 对应关系是运行时算出来的,不是配置表锁死的(与源方案"引擎化会杀死动态"一致)。
+#
+# 【节点状态 6 态】(LLM 对每个激活节点判定,写入 task_decision_states)
+#   satisfied      已满足,无需触发能力
+#   need_clarify   缺关键输入,需用户确认或接受系统假设
+#   need_execute   建议执行对应 skill/tool   → 唯一进入 planBuilder 选能力的状态
+#   need_annotate  可继续执行,但结论需标注为待人工确认(不阻塞)
+#   need_approval  高风险操作或敏感数据,必须审批后执行(阻塞该步)
+#   blocked        缺授权/缺数据/工具不可用,当前无法推进
+#   ※ need_annotate 与 need_approval 必须分开:前者是结论风险标注不阻塞;后者是安全闸门必阻塞。
+
+nodes:
+  # ── core:几乎所有 task_type 都激活 ──────────────────────────────────
+  - key: D1_research_goal
+    question: 研究目标是否清晰
+    applies_to: [competitive_research, user_research_planning, voc_diagnosis]
+    tier: core
+    trigger_conditions: [任何用研任务]
+    related_tags: [research_design, method]
+
+  - key: D7_output_standard
+    question: 产出标准与交付形态是否明确
+    applies_to: [competitive_research, user_research_planning, voc_diagnosis]
+    tier: core
+    trigger_conditions: [任何用研任务]
+    related_tags: [report, template]
+
+  # ── optional:场景相关,按需激活 ─────────────────────────────────────
+  - key: D2_user_interview
+    question: 是否需要用户访谈/定性调研
+    applies_to: [user_research_planning, voc_diagnosis]   # 竞品任务不激活
+    tier: optional
+    trigger_conditions: [需要一手用户声音, 探索性研究]
+    related_tags: [interview, qualitative]
+
+  - key: D3_persona
+    question: 是否需要人群画像/用户分层
+    applies_to: [user_research_planning, voc_diagnosis]
+    tier: optional
+    trigger_conditions: [涉及目标人群定义, 人群拆分]
+    related_tags: [persona, segmentation]
+
+  - key: D4_eye_tracking
+    question: 是否需要眼动/可用性走查
+    applies_to: [user_research_planning]                  # 竞品任务不激活
+    tier: optional
+    trigger_conditions: [涉及界面可用性, 视觉注意力评估]
+    related_tags: [eye_tracking, usability, experience]
+
+  - key: D5_competitive
+    question: 是否需要竞品参照
+    applies_to: [competitive_research, user_research_planning]   # voc 诊断不激活
+    tier: optional
+    trigger_conditions: [用户提到竞品/对标, 探索性研究]
+    related_tags: [competitive, benchmark]
+
+  - key: D6_method_selection
+    question: 是否需要推荐研究方法组合
+    applies_to: [user_research_planning, voc_diagnosis]
+    tier: optional
+    trigger_conditions: [用户未指定方法, 需要方法编排]
+    related_tags: [method, research_design]
+
+# ── task_type 激活效果对照(说明用,非配置)────────────────────────────
+# competitive_research  → 激活 {D1, D7, D5}         (不激活 D2/D3/D4/D6)
+# user_research_planning→ 激活 {D1, D7, D2, D3, D4, D5, D6}
+# voc_diagnosis         → 激活 {D1, D7, D2, D3, D6}  (不激活 D4/D5)
+#
+# 同一个池子,不同任务激活不同子集,LLM 在子集上填不同能力 —— 这就是"针对性编排"的来源。

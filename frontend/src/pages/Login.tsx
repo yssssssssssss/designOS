@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button, Input, Form, message, Tooltip } from 'antd';
 import { UserOutlined, LockOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -10,8 +10,13 @@ const Login: React.FC = () => {
   const navigate = useNavigate();
   const { setAuth } = useAuthStore();
   const { mode, toggleMode } = useThemeStore();
+  const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const isDark = mode === 'dark';
+
+  useEffect(() => {
+    form.setFieldsValue({ username: '', password: '' });
+  }, [form]);
 
   const handleLogin = async (values: { username: string; password: string }) => {
     setLoading(true);
@@ -60,7 +65,14 @@ const Login: React.FC = () => {
 
         {/* Card */}
         <div className="bg-white/80 backdrop-blur-[40px] rounded-2xl shadow-card p-7 border border-[rgba(255,255,255,0.6)]">
-          <Form onFinish={handleLogin} layout="vertical" requiredMark={false}>
+          <Form
+            form={form}
+            onFinish={handleLogin}
+            layout="vertical"
+            requiredMark={false}
+            initialValues={{ username: '', password: '' }}
+            autoComplete="off"
+          >
             <Form.Item
               name="username"
               rules={[{ required: true, message: '请输入用户名' }]}
@@ -69,6 +81,7 @@ const Login: React.FC = () => {
               <Input
                 prefix={<UserOutlined className="text-[#aeaeb2] mr-2" />}
                 placeholder="请输入用户名"
+                autoComplete="off"
                 size="large"
                 className="!rounded-xl !h-11 !bg-[#f5f5f7] !border-transparent !text-sm hover:!bg-[#ebebed] focus:!border-[#4c1d95]/30 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.06)] transition-all"
               />
@@ -82,6 +95,7 @@ const Login: React.FC = () => {
               <Input.Password
                 prefix={<LockOutlined className="text-[#aeaeb2] mr-2" />}
                 placeholder="请输入密码"
+                autoComplete="new-password"
                 size="large"
                 className="!rounded-xl !h-11 !bg-[#f5f5f7] !border-transparent !text-sm hover:!bg-[#ebebed] focus:!border-[#4c1d95]/30 focus:!shadow-[0_0_0_3px_rgba(76,29,149,0.06)] transition-all"
               />
@@ -94,7 +108,7 @@ const Login: React.FC = () => {
                 loading={loading}
                 block
                 size="large"
-                className="!h-11 !rounded-full !bg-[#1d1d1f] !border-0 !font-medium !text-sm hover:!bg-[#333336] transition-all duration-200"
+                className="btn-primary !h-11 !text-sm"
               >
                 登录
               </Button>
@@ -105,7 +119,7 @@ const Login: React.FC = () => {
         {/* Footer */}
         <div className="mt-6 text-center">
           <p className="text-[11px] text-[#aeaeb2]">
-            默认账号：admin / requester1 / designer1 / leader1（密码均为 123456）
+            默认账号：admin / requester1 / designer1 / leader1（密码均为 1111）
           </p>
         </div>
       </div>
