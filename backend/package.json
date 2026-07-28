@@ -29,6 +29,7 @@
     "test:review-items": "ts-node src/scripts/check-review-items.ts",
     "test:ai-jobs": "ts-node src/scripts/check-ai-jobs.ts",
     "test:research-tool-runs": "ts-node src/scripts/check-research-tool-runs.ts",
+    "test:project-work-runs": "ts-node src/scripts/check-project-work-runs.ts && ts-node src/scripts/check-project-work-runs-api.ts",
     "test:meeting-api": "ts-node src/scripts/check-meeting-api.ts",
     "test:meeting-asr-api": "ts-node src/scripts/check-meeting-asr-api.ts",
     "test:meeting-realtime-async": "ts-node src/scripts/check-meeting-realtime-async.ts",

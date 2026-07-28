@@ -18,6 +18,8 @@ import {
 } from '../services/projectSourceMemoryService';
 import { getProjectMeetingAttention, getProjectMeetingMetrics } from '../services/projectMeetingInsightService';
 import { recordRetrospectiveSourcesBestEffort } from '../services/sourceService';
+import { getProjectWorkRun, listProjectWorkRuns } from '../services/projectWorkRunService';
+import { isHttpError } from '../utils/httpError';
 
 const router = Router();
 router.use(authenticateToken);
@@ -118,6 +120,15 @@ const listAgentActivityQuerySchema = z.object({
   }),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
+
+const listWorkRunsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+const workRunIdSchema = z.string().regex(
+  /^(tool_run|research_run|meeting_candidate):[0-9a-f-]{36}$/i,
+  'Invalid work run id'
+);
 
 const memoryKindSchema = z.enum(['project', 'personal', 'team']);
 const memoryRelationNodeSchema = z.enum(['project', 'personal', 'team', 'tool_candidate', 'meeting_candidate', 'oxygen_source']);
@@ -696,6 +707,60 @@ router.get('/:id', async (req, res) => {
       return sendProjectWorkspaceSchemaError(res);
     }
     res.status(500).json({ success: false, error: 'Failed to get design project' });
+  }
+});
+
+
+router.get('/:id/work-runs', async (req, res) => {
+  try {
+    const projectId = validateInput(uuidSchema.safeParse(req.params.id), res);
+    if (!projectId) return;
+
+    const parsed = validateInput(listWorkRunsQuerySchema.safeParse(req.query), res);
+    if (!parsed) return;
+
+    const items = await listProjectWorkRuns(projectId, req.user!, parsed.limit);
+    return res.json({
+      success: true,
+      data: {
+        items,
+        page: { limit: parsed.limit },
+      },
+    });
+  } catch (error) {
+    if (isHttpError(error)) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
+    console.error('List project work runs error:', error);
+    if (isProjectWorkspaceSchemaError(error)) {
+      return sendProjectWorkspaceSchemaError(res);
+    }
+    return res.status(500).json({ success: false, error: 'Failed to list project work runs' });
+  }
+});
+
+router.get('/:id/work-runs/:workRunId', async (req, res) => {
+  try {
+    const projectId = validateInput(uuidSchema.safeParse(req.params.id), res);
+    if (!projectId) return;
+
+    const workRunId = validateInput(workRunIdSchema.safeParse(req.params.workRunId), res);
+    if (!workRunId) return;
+
+    const item = await getProjectWorkRun(projectId, workRunId, req.user!);
+    if (!item) {
+      return res.status(404).json({ success: false, error: 'Project work run not found' });
+    }
+    return res.json({ success: true, data: item });
+  } catch (error) {
+    if (isHttpError(error)) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
+    console.error('Get project work run error:', error);
+    if (isProjectWorkspaceSchemaError(error)) {
+      return sendProjectWorkspaceSchemaError(res);
+    }
+    return res.status(500).json({ success: false, error: 'Failed to get project work run' });
   }
 });
 

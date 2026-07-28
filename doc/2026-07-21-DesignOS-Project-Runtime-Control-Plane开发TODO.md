@@ -18,47 +18,47 @@
 
 ### 后端
 
-- [ ] 梳理现有 run 来源字段：`tool_runs`、`ai_jobs`、`research_runs`、`research_execution_steps`、meeting memory candidates。
-- [ ] 定义 `ProjectWorkRun` TypeScript 类型。
-- [ ] 新增 `projectWorkRunService`，只读聚合各 run 来源。
-- [ ] 实现 run kind 映射：`tool_run`、`research_run`、`ai_job`、`meeting_summary`、`connector_sync`。
-- [ ] 实现统一 status 映射：queued、running、completed、failed、waiting_confirmation、waiting_approval、cancelled。
-- [ ] 聚合 source links：`project_sources`、`sources`、`artifact_sources`。
-- [ ] 聚合 memory candidate links，不复制候选状态。
-- [ ] 聚合 actions，但 action URL 必须指回原 endpoint。
-- [ ] 在 `designProjects` route 下新增 `GET /api/design-projects/:id/work-runs`。
-- [ ] 在 `designProjects` route 下新增 `GET /api/design-projects/:id/work-runs/:runId`。
-- [ ] 复用项目访问控制，不新增旁路权限。
+- [x] 梳理现有 run 来源字段：`tool_runs`、`ai_jobs`、`research_runs`、`research_execution_steps`、meeting memory candidates。
+- [x] 定义 `ProjectWorkRun` TypeScript 类型。
+- [x] 新增 `projectWorkRunService`，只读聚合各 run 来源。
+- [x] 实现 run kind 映射：`tool_run`、`research_run`、`meeting_candidate`。
+- [x] 实现统一 status 映射：queued、running、completed、failed、waiting_confirmation、waiting_approval、cancelled、superseded。
+- [ ] 聚合 source links：`project_sources`、`sources`、`artifact_sources`。Phase 1 最小收口暂缓，避免扩大范围。
+- [x] 聚合 memory candidate summary，不复制候选状态。
+- [x] 聚合 actions，但 action URL 必须指回原 endpoint。
+- [x] 在 `designProjects` route 下新增 `GET /api/design-projects/:id/work-runs`。
+- [x] 在 `designProjects` route 下新增 `GET /api/design-projects/:id/work-runs/:workRunId`。
+- [x] 复用项目访问控制，不新增旁路权限。
 
 ### 前端
 
-- [ ] 新增 Project Work Runs API client。
-- [ ] 项目详情页新增 Work Runs Tab。
-- [ ] 实现 Work Runs 列表：类型、标题、状态、触发人、运行能力、时间、sources 数量、candidates 数量。
-- [ ] 实现 Work Run 详情抽屉：summary、input、timeline 占位、output、sources、memory candidates、actions。
-- [ ] 从 Tools / Research / Memories / Sources 页面增加跳转到 Work Run 的入口。
-- [ ] 空项目显示空态，不报错。
+- [x] 新增 Project Work Runs API client，内嵌在项目工作台页面。
+- [x] 项目详情页新增执行记录区块。
+- [x] 实现 Work Runs 列表：类型、标题、状态、运行能力、时间和原始详情动作。
+- [ ] 实现 Work Run 详情抽屉：summary、input、timeline 占位、output、sources、memory candidates、actions。Phase 1 最小收口暂缓，当前点击跳转原始详情。
+- [x] 从执行记录卡片跳转到 Tools / Research / Meetings 原始详情入口。
+- [x] 空项目显示空态，不报错。
 
 ### 验证
 
-- [ ] 新增 `backend/src/scripts/check-project-work-runs.ts`。
-- [ ] 在 `backend/package.json` 增加 `test:project-work-runs`。
-- [ ] 覆盖 tool run 映射。
-- [ ] 覆盖 research run 映射。
-- [ ] 覆盖 ai job 映射。
-- [ ] 覆盖 meeting candidate 映射。
-- [ ] 覆盖空项目返回空列表。
-- [ ] 覆盖无权限访问返回 403 或现有项目权限错误。
-- [ ] 运行 `cd backend && npm run build`。
-- [ ] 运行 `cd backend && npm run test:project-work-runs`。
-- [ ] 运行 `cd frontend && npm run build`。
+- [x] 新增 `backend/src/scripts/check-project-work-runs.ts`。
+- [x] 新增 `backend/src/scripts/check-project-work-runs-api.ts`。
+- [x] 在 `backend/package.json` 增加 `test:project-work-runs`。
+- [x] 覆盖 tool run 映射。
+- [x] 覆盖 research run 映射。
+- [x] 明确 ai job 暂不纳入，原因是没有 project/requirement 持久化归属。
+- [x] 覆盖 meeting candidate 映射。
+- [x] 覆盖非法 workRunId 返回 400。
+- [x] 运行 `cd backend && npm run build`。
+- [x] 运行 `cd backend && npm run test:project-work-runs`。
+- [x] 运行 `cd frontend && npm run build`。
 
 ### 验收标准
 
-- [ ] 一个 project 下能看到 tool run、research run、ai job、meeting candidate 的统一列表。
-- [ ] 点击 run 能跳到原始事实源详情。
-- [ ] 不创建第二套确认入口。
-- [ ] `GET /api/review-items` 行为不变。
+- [x] 一个 project 下能看到 tool run、research run、meeting candidate 的统一列表。
+- [x] 点击 run 能跳到原始事实源详情。
+- [x] 不创建第二套确认入口。
+- [x] `GET /api/review-items` 行为不变。
 
 ## Phase 2：Run Events 与 Error Taxonomy
 

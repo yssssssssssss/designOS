@@ -68,15 +68,18 @@ type ProjectDetail = {
 
 type ProjectTimelineEvent = ProjectDetail['timeline'][number];
 
-type ToolRun = {
+type ProjectWorkRun = {
   id: string;
-  command: string;
+  sourceId: string;
+  kind: 'tool_run' | 'research_run' | 'meeting_candidate';
   title: string;
-  status: 'queued' | 'running' | 'completed' | 'failed' | 'requires_confirmation' | 'cancelled';
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'superseded' | 'waiting_confirmation' | 'waiting_approval';
+  createdAt?: string;
+  capabilityKey?: string;
   input?: { text?: string };
-  result?: { summary?: string };
-  error?: string | null;
-  created_at: string;
+  output?: { summary?: string; content?: string };
+  error?: string;
+  actions: { detail: string; confirm?: string };
 };
 
 const stageOptions = [
@@ -110,12 +113,19 @@ const researchTools = [
   { key: 'experience', label: '体验模型', icon: <ThunderboltOutlined /> },
 ];
 
-function toolRunStatusTag(status: ToolRun['status']) {
+function workRunStatusTag(status: ProjectWorkRun['status']) {
   if (status === 'running' || status === 'queued') return <Tag color="processing" className="!m-0">运行中</Tag>;
   if (status === 'completed') return <Tag color="green" className="!m-0">已完成</Tag>;
-  if (status === 'requires_confirmation') return <Tag color="gold" className="!m-0">待确认</Tag>;
+  if (status === 'waiting_confirmation' || status === 'waiting_approval') return <Tag color="gold" className="!m-0">待确认</Tag>;
   if (status === 'failed') return <Tag color="red" className="!m-0">失败</Tag>;
+  if (status === 'superseded') return <Tag color="default" className="!m-0">已替代</Tag>;
   return <Tag className="!m-0">{status}</Tag>;
+}
+
+function workRunKindLabel(run: ProjectWorkRun) {
+  if (run.kind === 'tool_run') return run.capabilityKey ? getToolDisplayName(run.capabilityKey, '工具运行') : '工具运行';
+  if (run.kind === 'research_run') return '研究任务';
+  return '会议候选';
 }
 
 const sourceIcon: Record<string, React.ReactNode> = {
@@ -212,22 +222,22 @@ const DesignProjectWorkspace: React.FC = () => {
     return Array.from(groups.values());
   }, [project?.timeline]);
 
-  const { data: toolRunsResponse } = useQuery({
-    queryKey: ['project-tool-runs', projectId],
+  const { data: workRunsResponse } = useQuery({
+    queryKey: ['project-work-runs', projectId],
     queryFn: async () => {
-      const res = await api.get('/tools/runs', {
-        params: { projectId, limit: 5 },
+      const res = await api.get(`/design-projects/${projectId}/work-runs`, {
+        params: { limit: 5 },
       });
       return res.data;
     },
     enabled: Boolean(projectId),
     refetchInterval: (query) => {
-      const runs: ToolRun[] = query.state.data?.data || [];
+      const runs: ProjectWorkRun[] = query.state.data?.data?.items || [];
       return runs.some((run) => run.status === 'running' || run.status === 'queued') ? 2000 : false;
     },
   });
 
-  const toolRuns: ToolRun[] = toolRunsResponse?.data || [];
+  const workRuns: ProjectWorkRun[] = workRunsResponse?.data?.items || [];
 
   const { data: attentionResponse } = useQuery({
     queryKey: ['project-meeting-attention', projectId],
@@ -743,37 +753,39 @@ const DesignProjectWorkspace: React.FC = () => {
       <section className="surface-panel p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="m-0 text-[16px] font-semibold text-[var(--color-text)]">工具运行</h2>
+            <h2 className="m-0 text-[16px] font-semibold text-[var(--color-text)]">执行记录</h2>
             <p className="m-0 mt-0.5 text-[12px] text-[var(--color-text-secondary)]">
-              查看当前项目的工具运行中状态、历史结果和失败记录。
+              汇总当前项目的工具运行、研究任务和会议候选，不改变原有确认入口。
             </p>
           </div>
           <Button size="small" onClick={() => navigate(`/projects/${project.id}/tools/runs`)} className="btn-ghost !h-8">
-            查看全部
+            查看工具运行
           </Button>
         </div>
-        {toolRuns.length === 0 ? (
+        {workRuns.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[var(--color-border-strong)] px-3 py-4 text-[12px] text-[var(--color-text-secondary)]">
-            暂无工具运行记录。点击底部工具入口运行模拟用户、美学量化、视觉评审或体验模型。
+            暂无执行记录。后续工具运行、研究任务和会议候选会在这里统一展示。
           </div>
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">
-            {toolRuns.slice(0, 4).map((run) => (
+            {workRuns.slice(0, 4).map((run) => (
               <button
                 key={run.id}
                 type="button"
-                onClick={() => navigate(`/projects/${project.id}/tools/runs/${run.id}`)}
+                onClick={() => navigate(run.actions.detail)}
                 className="rounded-xl border border-[var(--color-border-secondary)] bg-[var(--color-surface-elevated)] px-4 py-3 text-left transition hover:bg-[var(--color-surface-muted)]"
               >
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <Tag className="!m-0">{getToolDisplayName(run.command, run.title)}</Tag>
-                  {toolRunStatusTag(run.status)}
+                  <Tag className="!m-0">{workRunKindLabel(run)}</Tag>
+                  {workRunStatusTag(run.status)}
                 </div>
                 <div className="truncate text-[13px] font-semibold text-[var(--color-text)]">{run.title}</div>
                 <div className="mt-1 line-clamp-2 text-[12px] leading-5 text-[var(--color-text-secondary)]">
-                  {run.result?.summary || run.error || run.input?.text || '工具任务正在准备运行。'}
+                  {run.output?.summary || run.output?.content || run.error || run.input?.text || '执行记录正在等待产出。'}
                 </div>
-                <div className="mt-2 text-[11px] text-[var(--color-text-tertiary)]">{formatTime(run.created_at)}</div>
+                <div className="mt-2 text-[11px] text-[var(--color-text-tertiary)]">
+                  {run.createdAt ? formatTime(run.createdAt) : '时间未知'}
+                </div>
               </button>
             ))}
           </div>
